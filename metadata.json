@@ -1,0 +1,6 @@
+{
+  "name": "Ubertinho",
+  "description": "Aplicativo de mobilidade urbana exclusivo para Matinhos com a motorista Sabrina Mengarda (Renault Kwid Intense, placa BDB3C56). Sem taxas e com QR Code de instalação.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

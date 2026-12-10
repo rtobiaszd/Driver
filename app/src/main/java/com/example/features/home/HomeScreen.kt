@@ -1,0 +1,341 @@
+package com.example.features.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Hotel
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.components.UberWordmark
+import com.example.model.ActiveSheetModal
+import com.example.model.MainTab
+import com.example.model.ServiceIconKey
+import com.example.theme.Brand
+import com.example.theme.UberColors
+import com.example.viewmodel.UberUiState
+import com.example.viewmodel.UberViewModel
+
+@Composable
+fun HomeScreen(
+  uiState: UberUiState,
+  viewModel: UberViewModel,
+  contentPadding: PaddingValues,
+) {
+  val haptics = LocalHapticFeedback.current
+  val topSuggestions = uiState.services.take(4)
+
+  LazyColumn(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(UberColors.White)
+        .padding(contentPadding),
+    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+  ) {
+    item {
+      Spacer(Modifier.height(6.dp))
+      UberWordmark(onLongPressReset = { viewModel.resetToLaunch() })
+      Spacer(Modifier.height(18.dp))
+
+      // Big grey "Where to?" bar with white "Now" pill
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .background(UberColors.SelectedRow)
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              viewModel.openWhereTo()
+            }
+            .padding(start = 18.dp, end = 10.dp)
+            .testTag("home_where_to_bar"),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(
+          imageVector = Icons.Filled.Search,
+          contentDescription = Brand.Copy.WHERE_TO,
+          tint = UberColors.Black,
+          modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+          text = Brand.Copy.WHERE_TO,
+          style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+          color = UberColors.Black,
+          modifier = Modifier.weight(1f),
+        )
+        Surface(
+          color = UberColors.White,
+          shape = RoundedCornerShape(22.dp),
+          modifier =
+            Modifier
+              .clip(RoundedCornerShape(22.dp))
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.openModal(ActiveSheetModal.PickupTime)
+              }
+              .testTag("home_now_pill"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Schedule,
+              contentDescription = null,
+              tint = UberColors.Black,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = uiState.pickupTimeLabel,
+              style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+              color = UberColors.Black,
+            )
+            Spacer(Modifier.width(2.dp))
+            Icon(
+              imageVector = Icons.Filled.KeyboardArrowDown,
+              contentDescription = null,
+              tint = UberColors.Black,
+              modifier = Modifier.size(16.dp),
+            )
+          }
+        }
+      }
+
+      Spacer(Modifier.height(26.dp))
+
+      // Suggestions header
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = Brand.Copy.SUGGESTIONS,
+          style = MaterialTheme.typography.titleLarge,
+          color = UberColors.Black,
+        )
+        Text(
+          text = Brand.Copy.SEE_ALL,
+          style = MaterialTheme.typography.labelLarge,
+          color = UberColors.SecondaryText,
+          modifier =
+            Modifier
+              .clip(RoundedCornerShape(8.dp))
+              .clickable { viewModel.selectTab(MainTab.Services) }
+              .padding(horizontal = 8.dp, vertical = 4.dp)
+              .testTag("home_see_all"),
+        )
+      }
+
+      Spacer(Modifier.height(14.dp))
+
+      // 4 Suggestion tiles: Ride, Reserve, Courier, Hotel
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        topSuggestions.forEach { svc ->
+          val icon =
+            when (svc.iconKey) {
+              ServiceIconKey.Ride -> Icons.Filled.DirectionsCar
+              ServiceIconKey.Reserve -> Icons.Filled.CalendarMonth
+              ServiceIconKey.Courier -> Icons.Filled.Inventory2
+              else -> Icons.Filled.Hotel
+            }
+          Column(
+            modifier =
+              Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  if (svc.opensRideFlow) viewModel.openWhereTo()
+                  else viewModel.openModal(ActiveSheetModal.ServiceDetail(svc))
+                }
+                .testTag("suggestion_${svc.id}"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(68.dp)
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(UberColors.SelectedRow),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = icon,
+                contentDescription = svc.title,
+                tint = UberColors.Black,
+                modifier = Modifier.size(30.dp),
+              )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+              text = svc.title,
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
+              color = UberColors.Black,
+            )
+          }
+        }
+      }
+
+      Spacer(Modifier.height(22.dp))
+    }
+
+    // Recent destinations: Ferry Building, Tartine Bakery, Chase Center
+    items(uiState.recentPlaces, key = { it.id }) { place ->
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              viewModel.selectDestination(place)
+            }
+            .padding(vertical = 12.dp, horizontal = 4.dp)
+            .testTag("recent_place_${place.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .size(40.dp)
+              .clip(CircleShape)
+              .background(UberColors.SelectedRow),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Schedule,
+            contentDescription = null,
+            tint = UberColors.Black,
+            modifier = Modifier.size(20.dp),
+          )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = place.name,
+            style = MaterialTheme.typography.titleMedium,
+            color = UberColors.Black,
+          )
+          Text(
+            text = place.address.substringBefore(","),
+            style = MaterialTheme.typography.bodyMedium,
+            color = UberColors.SecondaryText,
+          )
+        }
+        Icon(
+          imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+          contentDescription = null,
+          tint = UberColors.SecondaryText,
+        )
+      }
+      HorizontalDivider(color = UberColors.Divider)
+    }
+
+    // Black "Uber One" promo card
+    item {
+      Spacer(Modifier.height(20.dp))
+      Surface(
+        color = UberColors.Black,
+        shape = RoundedCornerShape(18.dp),
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              viewModel.openModal(ActiveSheetModal.UberOnePromo)
+            }
+            .testTag("home_uber_one_card"),
+      ) {
+        Row(
+          modifier = Modifier.padding(20.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = UberColors.StarGold,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(Modifier.width(6.dp))
+              Text(
+                text = Brand.Copy.UBER_ONE,
+                style = MaterialTheme.typography.titleLarge,
+                color = UberColors.White,
+              )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+              text =
+                if (uiState.rider.uberOneActive) "Membership active · 6% ride credits enabled"
+                else Brand.Copy.UBER_ONE_SUBTITLE,
+              style = MaterialTheme.typography.bodyMedium,
+              color = UberColors.White.copy(alpha = 0.82f),
+            )
+            Spacer(Modifier.height(14.dp))
+            Surface(
+              color = UberColors.White,
+              shape = RoundedCornerShape(20.dp),
+            ) {
+              Text(
+                text = if (uiState.rider.uberOneActive) "Manage plan" else Brand.Copy.UBER_ONE_CTA,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                color = UberColors.Black,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+              )
+            }
+          }
+        }
+      }
+      Spacer(Modifier.height(16.dp))
+    }
+  }
+}
