@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
@@ -13,6 +14,10 @@ import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 
 class UberFirestoreRepository(context: Context) {
+  companion object {
+    const val SUPER_ADMIN_EMAIL = "sb4fun88@gmail.com"
+  }
+
   private val db: FirebaseFirestore =
     FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
 
@@ -78,6 +83,95 @@ class UberFirestoreRepository(context: Context) {
     Result.failure(e)
   }
 
+  // =====================================================================
+  // Super-Admin Driver Authorization (/authorized_drivers/{emailLower})
+  // =====================================================================
+
+  fun observeAuthorizedDriverByEmail(email: String): Flow<FirestoreAuthorizedDriver?> = callbackFlow {
+    val normalized = email.trim().lowercase()
+    if (normalized.isBlank()) {
+      trySend(null)
+      awaitClose {}
+      return@callbackFlow
+    }
+    val ref = db.collection("authorized_drivers").document(normalized)
+    val reg = ref.addSnapshotListener { snap, error ->
+      if (error != null) {
+        FirestoreErrorHandler.handleFirestoreError(error, OperationType.GET, "authorized_drivers/$normalized", currentUid())
+        trySend(null)
+        return@addSnapshotListener
+      }
+      trySend(snap?.toObject(FirestoreAuthorizedDriver::class.java))
+    }
+    awaitClose { reg.remove() }
+  }
+
+  fun observeAllAuthorizedDrivers(): Flow<List<FirestoreAuthorizedDriver>> = callbackFlow {
+    val reg = db.collection("authorized_drivers").addSnapshotListener { snap, error ->
+      if (error != null) {
+        FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "authorized_drivers", currentUid())
+        return@addSnapshotListener
+      }
+      val list = snap?.documents
+        ?.mapNotNull { it.toObject(FirestoreAuthorizedDriver::class.java) }
+        ?.sortedBy { it.email }
+        ?: emptyList()
+      trySend(list)
+    }
+    awaitClose { reg.remove() }
+  }
+
+  suspend fun addAuthorizedDriver(email: String, phone: String): Result<Unit> = try {
+    val normalizedEmail = email.trim().lowercase()
+    val cleanPhone = phone.filter { it.isDigit() }.take(30)
+    require(normalizedEmail.contains("@") && normalizedEmail.contains(".")) {
+      "Informe um e-mail válido."
+    }
+    require(cleanPhone.length >= 8) {
+      "Informe um número de telefone/WhatsApp válido com DDD."
+    }
+    val docRef = db.collection("authorized_drivers").document(normalizedEmail)
+    val existing = docRef.get().await()
+    val entry = FirestoreAuthorizedDriver(
+      id = normalizedEmail,
+      email = normalizedEmail,
+      phone = cleanPhone,
+      addedByEmail = SUPER_ADMIN_EMAIL,
+      isActive = true,
+    )
+    if (existing.exists()) {
+      val createdAt = existing.getTimestamp("createdAt")
+      if (createdAt != null) {
+        docRef.set(entry.toUpdateMap(createdAt)).await()
+      } else {
+        docRef.set(entry.toCreateMap()).await()
+      }
+    } else {
+      docRef.set(entry.toCreateMap()).await()
+    }
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "authorized_drivers", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun deactivateAuthorizedDriver(email: String): Result<Unit> = try {
+    val normalizedEmail = email.trim().lowercase()
+    db.collection("authorized_drivers").document(normalizedEmail).delete().await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.DELETE, "authorized_drivers/$email", currentUid())
+    Result.failure(e)
+  }
+
+  // =====================================================================
+  // Drivers (/drivers/{driverId})
+  // =====================================================================
+
   fun observeDriver(driverId: String): Flow<FirestoreDriver?> = callbackFlow {
     val ref = db.collection("drivers").document(driverId)
     val reg = ref.addSnapshotListener { snap, error ->
@@ -92,11 +186,14 @@ class UberFirestoreRepository(context: Context) {
 
   suspend fun saveDriverProfile(
     driverId: String,
+    email: String,
     name: String,
     phone: String,
     vehicleModel: String,
     vehicleColor: String,
     plate: String,
+    lat: Double = -25.8285,
+    lon: Double = -48.5283,
   ): Result<FirestoreDriver> = try {
     val docRef = db.collection("drivers").document(driverId)
     val existing = docRef.get().await()
@@ -106,6 +203,7 @@ class UberFirestoreRepository(context: Context) {
     val driver = FirestoreDriver(
       id = driverId,
       driverId = driverId,
+      email = email.trim().lowercase().take(160),
       name = name.trim().ifBlank { "Motorista" }.take(100),
       phone = phone.filter { it.isDigit() }.take(30),
       vehicleModel = vehicleModel.trim().ifBlank { "Carro" }.take(80),
@@ -114,6 +212,8 @@ class UberFirestoreRepository(context: Context) {
       inviteCode = inviteCode,
       isActive = true,
       rating = existing.getDouble("rating") ?: 5.0,
+      lat = lat.coerceIn(-90.0, 90.0),
+      lon = lon.coerceIn(-180.0, 180.0),
     )
 
     if (existing.exists()) {
@@ -127,6 +227,39 @@ class UberFirestoreRepository(context: Context) {
       docRef.set(driver.toCreateMap()).await()
     }
     Result.success(driver)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "drivers/$driverId", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun updateDriverLocation(driverId: String, lat: Double, lon: Double): Result<Unit> = try {
+    val docRef = db.collection("drivers").document(driverId)
+    val existing = docRef.get().await()
+    if (!existing.exists()) {
+      Result.success(Unit)
+    } else {
+      val createdAt = existing.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()
+      val updatedMap = mapOf(
+        "driverId" to driverId,
+        "email" to (existing.getString("email") ?: ""),
+        "name" to (existing.getString("name") ?: "Motorista"),
+        "phone" to (existing.getString("phone") ?: ""),
+        "vehicleModel" to (existing.getString("vehicleModel") ?: "Carro"),
+        "vehicleColor" to (existing.getString("vehicleColor") ?: "Branco"),
+        "plate" to (existing.getString("plate") ?: "---"),
+        "inviteCode" to (existing.getString("inviteCode") ?: generateInviteCode(driverId)),
+        "isActive" to (existing.getBoolean("isActive") ?: true),
+        "rating" to (existing.getDouble("rating") ?: 5.0),
+        "lat" to lat.coerceIn(-90.0, 90.0),
+        "lon" to lon.coerceIn(-180.0, 180.0),
+        "createdAt" to createdAt,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+      docRef.set(updatedMap).await()
+      Result.success(Unit)
+    }
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
@@ -168,7 +301,7 @@ class UberFirestoreRepository(context: Context) {
   suspend fun listActiveDrivers(): Result<List<FirestoreDriver>> = try {
     val snap = db.collection("drivers")
       .whereEqualTo("isActive", true)
-      .limit(20)
+      .limit(30)
       .get()
       .await()
     val list = snap.documents.mapNotNull { it.toObject(FirestoreDriver::class.java) }
@@ -179,6 +312,143 @@ class UberFirestoreRepository(context: Context) {
     FirestoreErrorHandler.handleFirestoreError(e, OperationType.LIST, "drivers", currentUid())
     Result.failure(e)
   }
+
+  // =====================================================================
+  // Friendships (/friendships/{driverId}_{passengerId})
+  // =====================================================================
+
+  fun observeFriendshipsForPassenger(passengerId: String): Flow<List<FirestoreFriendship>> = callbackFlow {
+    val reg = db.collection("friendships")
+      .whereEqualTo("passengerId", passengerId)
+      .addSnapshotListener { snap, error ->
+        if (error != null) {
+          FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "friendships", currentUid())
+          return@addSnapshotListener
+        }
+        val list = snap?.documents
+          ?.mapNotNull { it.toObject(FirestoreFriendship::class.java) }
+          ?.sortedByDescending { it.updatedAt?.seconds ?: 0L }
+          ?: emptyList()
+        trySend(list)
+      }
+    awaitClose { reg.remove() }
+  }
+
+  fun observeFriendshipsForDriver(driverId: String): Flow<List<FirestoreFriendship>> = callbackFlow {
+    val reg = db.collection("friendships")
+      .whereEqualTo("driverId", driverId)
+      .addSnapshotListener { snap, error ->
+        if (error != null) {
+          FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "friendships", currentUid())
+          return@addSnapshotListener
+        }
+        val list = snap?.documents
+          ?.mapNotNull { it.toObject(FirestoreFriendship::class.java) }
+          ?.sortedByDescending { it.updatedAt?.seconds ?: 0L }
+          ?: emptyList()
+        trySend(list)
+      }
+    awaitClose { reg.remove() }
+  }
+
+  suspend fun requestDriverFriendship(
+    driver: FirestoreDriver,
+    passengerId: String,
+    passengerName: String,
+    passengerEmail: String,
+    addedVia: String,
+  ): Result<FirestoreFriendship> = try {
+    val safeVia = if (addedVia in listOf("qrcode", "code", "nearby")) addedVia else "code"
+    val fid = "${driver.driverId}_$passengerId"
+    val docRef = db.collection("friendships").document(fid)
+    val existing = docRef.get().await()
+
+    if (existing.exists()) {
+      val currentStatus = existing.getString("status") ?: "pending"
+      if (currentStatus == "accepted" || currentStatus == "pending") {
+        val currentObj = existing.toObject(FirestoreFriendship::class.java)
+          ?: FirestoreFriendship(
+            id = fid,
+            friendshipId = fid,
+            driverId = driver.driverId,
+            driverName = driver.name,
+            driverPhone = driver.phone,
+            driverVehicle = "${driver.vehicleModel} · ${driver.plate}",
+            driverInviteCode = driver.inviteCode,
+            passengerId = passengerId,
+            passengerName = passengerName,
+            passengerEmail = passengerEmail,
+            addedVia = safeVia,
+            status = currentStatus,
+          )
+        Result.success(currentObj)
+      } else {
+        docRef.update(
+          mapOf(
+            "status" to "pending",
+            "addedVia" to safeVia,
+            "updatedAt" to FieldValue.serverTimestamp(),
+          ),
+        ).await()
+        val updatedObj = FirestoreFriendship(
+          id = fid,
+          friendshipId = fid,
+          driverId = driver.driverId,
+          driverName = driver.name,
+          driverPhone = driver.phone,
+          driverVehicle = "${driver.vehicleModel} · ${driver.plate}",
+          driverInviteCode = driver.inviteCode,
+          passengerId = passengerId,
+          passengerName = passengerName.ifBlank { "Cliente" }.take(100),
+          passengerEmail = passengerEmail.trim().lowercase().take(160),
+          addedVia = safeVia,
+          status = "pending",
+        )
+        Result.success(updatedObj)
+      }
+    } else {
+      val newFriend = FirestoreFriendship(
+        id = fid,
+        friendshipId = fid,
+        driverId = driver.driverId,
+        driverName = driver.name,
+        driverPhone = driver.phone,
+        driverVehicle = "${driver.vehicleModel} · ${driver.plate}",
+        driverInviteCode = driver.inviteCode,
+        passengerId = passengerId,
+        passengerName = passengerName.ifBlank { "Cliente" }.take(100),
+        passengerEmail = passengerEmail.trim().lowercase().take(160),
+        addedVia = safeVia,
+        status = "pending",
+      )
+      docRef.set(newFriend.toCreateMap()).await()
+      Result.success(newFriend)
+    }
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "friendships", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun respondToFriendship(friendshipId: String, accept: Boolean): Result<Unit> = try {
+    db.collection("friendships").document(friendshipId).update(
+      mapOf(
+        "status" to if (accept) "accepted" else "rejected",
+        "updatedAt" to FieldValue.serverTimestamp(),
+      ),
+    ).await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "friendships/$friendshipId", currentUid())
+    Result.failure(e)
+  }
+
+  // =====================================================================
+  // Rides (/rides/{rideId})
+  // =====================================================================
 
   fun observeRidesForDriver(driverId: String): Flow<List<FirestoreRide>> = callbackFlow {
     val reg = db.collection("rides")
@@ -229,7 +499,7 @@ class UberFirestoreRepository(context: Context) {
     db.collection("rides").document(rideId).update(
       mapOf(
         "status" to newStatus,
-        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
       ),
     ).await()
     Result.success(Unit)
@@ -245,7 +515,7 @@ class UberFirestoreRepository(context: Context) {
       mapOf(
         "rating" to rating.coerceIn(1, 5).toDouble(),
         "tipBrl" to tipBrl.coerceAtLeast(0.0),
-        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
       ),
     ).await()
     Result.success(Unit)

@@ -123,6 +123,8 @@ fun SfRouteMap(
   tripProgress: Float,
   bottomSheetHeightDp: Dp,
   modifier: Modifier = Modifier,
+  driverOnlineRadar: Boolean = false,
+  showDriverRoute: Boolean = false,
 ) {
   val density = LocalDensity.current
 
@@ -154,9 +156,10 @@ fun SfRouteMap(
 
   // Determine which points to frame above the bottom sheet
   val framedPoints =
-    remember(phase, tripRoute, pickupRef) {
-      when (phase) {
-        RidePhase.ConfirmPickup, RidePhase.FindingRide, RidePhase.DriverArriving ->
+    remember(phase, tripRoute, pickupRef, driverOnlineRadar, showDriverRoute) {
+      when {
+        showDriverRoute -> tripRoute
+        driverOnlineRadar || phase == RidePhase.ConfirmPickup || phase == RidePhase.FindingRide || phase == RidePhase.DriverArriving ->
           listOf(
             LatLng(pickupRef.lat - 0.0035, pickupRef.lon - 0.0035),
             LatLng(pickupRef.lat + 0.0035, pickupRef.lon + 0.0035),
@@ -264,7 +267,7 @@ fun SfRouteMap(
       }
 
       // 4. Route line (5dp solid black)
-      if (phase == RidePhase.ChooseRide || phase == RidePhase.OnTrip) {
+      if (phase == RidePhase.ChooseRide || phase == RidePhase.OnTrip || showDriverRoute) {
         val routePath =
           Path().apply {
             tripRoute.forEachIndexed { idx, pt ->
@@ -279,8 +282,8 @@ fun SfRouteMap(
         )
       }
 
-      // 5. Pulsing ring around pickup during FindingRide and DriverArriving
-      if (phase == RidePhase.FindingRide || phase == RidePhase.DriverArriving) {
+      // 5. Pulsing ring around pickup during FindingRide, DriverArriving, or Driver Online Radar
+      if (phase == RidePhase.FindingRide || phase == RidePhase.DriverArriving || driverOnlineRadar) {
         val maxR = 72.dp.toPx()
         val r = 14.dp.toPx() + maxR * pulseFraction
         val alpha = (1f - pulseFraction) * 0.28f
@@ -317,7 +320,7 @@ fun SfRouteMap(
         }
       }
 
-      // 7. Live moving vehicle on OnTrip
+      // 7. Live moving vehicle on OnTrip, or driver car on Driver Radar
       if (phase == RidePhase.OnTrip) {
         val carCoord = Routes.pointAtProgress(tripRoute, tripProgress)
         val carPx = project(carCoord, bounds, frameTopLeft, frameAreaSize)
@@ -327,13 +330,22 @@ fun SfRouteMap(
           style = mapCarStyle,
           scale = 1f,
         )
+      } else if (driverOnlineRadar) {
+        drawTopDownMapCar(
+          center = pickupPx,
+          headingDeg = 0f,
+          style = mapCarStyle,
+          scale = 1.05f,
+        )
       }
 
       // 8. Pickup pin (white dot in black ring) & Destination pin (black square)
-      drawCircle(color = UberColors.Black, radius = 9.dp.toPx(), center = pickupPx)
-      drawCircle(color = UberColors.White, radius = 4.dp.toPx(), center = pickupPx)
+      if (!driverOnlineRadar) {
+        drawCircle(color = UberColors.Black, radius = 9.dp.toPx(), center = pickupPx)
+        drawCircle(color = UberColors.White, radius = 4.dp.toPx(), center = pickupPx)
+      }
 
-      if (phase == RidePhase.ChooseRide || phase == RidePhase.OnTrip) {
+      if (phase == RidePhase.ChooseRide || phase == RidePhase.OnTrip || showDriverRoute) {
         val sq = 16.dp.toPx()
         drawRect(
           color = UberColors.Black,

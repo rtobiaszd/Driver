@@ -4,20 +4,24 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.components.extractCodeFromQrPayload
 import com.example.data.AppDataSource
 import com.example.data.DemoScript
 import com.example.data.DriverPreferences
 import com.example.data.FixtureDataSource
-import com.example.data.Fixtures
 import com.example.data.LocationService
+import com.example.data.RideAlertNotifier
 import com.example.data.Routes
+import com.example.firebase.FirestoreAuthorizedDriver
 import com.example.firebase.FirestoreDriver
+import com.example.firebase.FirestoreFriendship
 import com.example.firebase.FirestoreRide
 import com.example.firebase.UberFirestoreRepository
 import com.example.model.ActiveSheetModal
 import com.example.model.ChatMessage
 import com.example.model.ContactPerson
 import com.example.model.DriverInfo
+import com.example.model.DriverTab
 import com.example.model.LatLng
 import com.example.model.MainTab
 import com.example.model.PastTrip
@@ -51,6 +55,8 @@ data class UberUiState(
   val pickupTimeLabel: String = Brand.Copy.NOW,
   val riderTargetLabel: String = Brand.Copy.FOR_ME,
   val paymentMethodLabel: String = Brand.DEFAULT_PAYMENT,
+  val selectedSeats: Int = 1,
+  val seatPreference: String = "Indiferente",
   val selectedDestination: Place? = null,
   val activeRoutePoints: List<LatLng> = Routes.tripDoloresToFerryBuilding,
   val products: List<RideProduct> = emptyList(),
@@ -74,9 +80,25 @@ data class UberUiState(
   val activeModal: ActiveSheetModal = ActiveSheetModal.None,
   val isHookModeRunning: Boolean = false,
   val userRole: UserRole = UserRole.Client,
+  val driverTab: DriverTab = DriverTab.MapHome,
+  val isDriverOnline: Boolean = true,
+  val incomingRidePopup: FirestoreRide? = null,
   val appModeChosen: Boolean = true,
   val currentUserId: String? = null,
   val currentUserName: String = "",
+  val currentUserEmail: String = "",
+  val isSuperAdmin: Boolean = false,
+  val isAuthorizedDriver: Boolean = false,
+  val authorizedDriverRecord: FirestoreAuthorizedDriver? = null,
+  val authorizedDriversList: List<FirestoreAuthorizedDriver> = emptyList(),
+  val isSavingAuthorizedDriver: Boolean = false,
+  val adminAuthNotice: String? = null,
+  val passengerFriendships: List<FirestoreFriendship> = emptyList(),
+  val driverFriendships: List<FirestoreFriendship> = emptyList(),
+  val validatedDriverForCode: FirestoreDriver? = null,
+  val validatedAddedVia: String = "code",
+  val friendRequestNotice: String? = null,
+  val selectedFriendDriverId: String? = null,
   val myDriverProfile: FirestoreDriver? = null,
   val linkedDriver: FirestoreDriver? = null,
   val availableDrivers: List<FirestoreDriver> = emptyList(),
@@ -92,12 +114,34 @@ data class UberUiState(
   val firebaseSyncError: String? = null,
   val drivers: List<DriverInfo> = emptyList(),
   val driverWhatsAppNumber: String = "",
+  val requiresAcceptedFriendGate: Boolean = false,
 ) {
   val selectedProduct: RideProduct
     get() = products.firstOrNull { it.id == selectedProductId } ?: products.first()
 
+  val seatOptionLabel: String
+    get() {
+      val base = if (selectedSeats == 1) "1 lugar" else "$selectedSeats lugares"
+      return if (seatPreference == "Indiferente") base else "$base · $seatPreference"
+    }
+
   val activeDriverInviteCode: String
     get() = myDriverProfile?.inviteCode ?: linkedDriver?.inviteCode ?: ""
+
+  val acceptedDriverFriends: List<FirestoreFriendship>
+    get() = passengerFriendships.filter { it.status == "accepted" }
+
+  val pendingDriverFriends: List<FirestoreFriendship>
+    get() = passengerFriendships.filter { it.status == "pending" }
+
+  val hasAcceptedFriend: Boolean
+    get() = acceptedDriverFriends.isNotEmpty()
+
+  val incomingFriendRequestsForDriver: List<FirestoreFriendship>
+    get() = driverFriendships.filter { it.status == "pending" }
+
+  val acceptedClientsForDriver: List<FirestoreFriendship>
+    get() = driverFriendships.filter { it.status == "accepted" }
 
   val filteredPlaces: List<Place>
     get() {
@@ -121,19 +165,36 @@ class UberViewModel @JvmOverloads constructor(
   private val userId: String? = null,
   private val initialUserName: String = "",
   private val initialDeepLinkCode: String = "",
+  private val initialPreLoginRole: String? = null,
+  private val userEmail: String = "",
 ) : AndroidViewModel(application) {
 
+  private val normalizedEmail = userEmail.trim().lowercase()
+  private val isAdminUser = normalizedEmail == UberFirestoreRepository.SUPER_ADMIN_EMAIL
   private val savedMode = DriverPreferences.getAppMode(application)
   private val savedDriver = DriverPreferences.getDriverInfo(application, userId ?: "local_driver")
   private val savedPhone = DriverPreferences.getDriverPhone(application)
   private val savedLinkedDriverId = DriverPreferences.getLinkedDriverId(application)
+
+  private val initialDriverAuthorized =
+    if (repository != null) isAdminUser else (isAdminUser || initialPreLoginRole == "driver")
+
+  private val initialRole =
+    if (repository == null && initialPreLoginRole == "driver") {
+      UserRole.DriverAdmin
+    } else if (repository != null && isAdminUser && savedMode == "driver") {
+      UserRole.DriverAdmin
+    } else {
+      UserRole.Client
+    }
 
   private val _uiState =
     MutableStateFlow(
       UberUiState(
         rider = dataSource.getRider().copy(
           id = userId ?: "rider_client",
-          name = initialUserName.ifBlank { "Passageiro" },
+          name = initialUserName.ifBlank { "Cliente" },
+          email = normalizedEmail,
         ),
         places = dataSource.getPlaces(),
         products = dataSource.getProducts().map { prod ->
@@ -142,13 +203,17 @@ class UberViewModel @JvmOverloads constructor(
         pastTrips = dataSource.getPastTrips(),
         services = dataSource.getServices(),
         contacts = dataSource.getContacts(),
-        userRole = if (savedMode == "driver") UserRole.DriverAdmin else UserRole.Client,
-        appModeChosen = if (repository != null) savedMode != null else true,
+        userRole = initialRole,
+        appModeChosen = true,
         currentUserId = userId,
         currentUserName = initialUserName,
+        currentUserEmail = normalizedEmail,
+        isSuperAdmin = isAdminUser,
+        isAuthorizedDriver = initialDriverAuthorized,
         pendingDeepLinkCode = initialDeepLinkCode,
-        drivers = if (DriverPreferences.hasConfiguredDriver(application)) listOf(savedDriver) else emptyList(),
+        drivers = if (repository == null && DriverPreferences.hasConfiguredDriver(application)) listOf(savedDriver) else emptyList(),
         driverWhatsAppNumber = savedPhone,
+        requiresAcceptedFriendGate = (repository != null),
       ),
     )
   val uiState: StateFlow<UberUiState> = _uiState.asStateFlow()
@@ -157,10 +222,17 @@ class UberViewModel @JvmOverloads constructor(
   private var hookJob: Job? = null
   private var searchJob: Job? = null
   private var userProfileJob: Job? = null
+  private var authDriverJob: Job? = null
+  private var adminDriversListJob: Job? = null
   private var myDriverJob: Job? = null
   private var linkedDriverJob: Job? = null
+  private var passengerFriendshipsJob: Job? = null
+  private var driverFriendshipsJob: Job? = null
   private var driverRidesJob: Job? = null
   private var passengerRidesJob: Job? = null
+
+  private var isAppInForeground: Boolean = true
+  private val alertedPendingRideIds = mutableSetOf<String>()
 
   init {
     if (repository != null && userId != null) {
@@ -171,26 +243,97 @@ class UberViewModel @JvmOverloads constructor(
   private fun startFirebaseSync(uid: String) {
     val repo = repository ?: return
 
+    // Always default new sessions to Client unless user is an already-verified Driver
+    if (!isAdminUser) {
+      DriverPreferences.saveAppMode(getApplication(), "passenger")
+    }
+
+    authDriverJob?.cancel()
+    authDriverJob = viewModelScope.launch {
+      repo.observeAuthorizedDriverByEmail(normalizedEmail).collect { authRec ->
+        val authorized = isAdminUser || (authRec?.isActive == true)
+        _uiState.update { state ->
+          val nextRole = if (!authorized && state.userRole == UserRole.DriverAdmin) UserRole.Client else state.userRole
+          val nextPhone =
+            if (state.driverWhatsAppNumber.isBlank() && !authRec?.phone.isNullOrBlank()) authRec!!.phone
+            else state.driverWhatsAppNumber
+          state.copy(
+            authorizedDriverRecord = authRec,
+            isAuthorizedDriver = authorized,
+            userRole = nextRole,
+            driverWhatsAppNumber = nextPhone,
+          )
+        }
+        if (!authorized) {
+          DriverPreferences.saveAppMode(getApplication(), "passenger")
+        } else if (savedMode == "driver" && _uiState.value.userRole == UserRole.Client) {
+          _uiState.update { it.copy(userRole = UserRole.DriverAdmin) }
+        }
+      }
+    }
+
+    if (isAdminUser) {
+      adminDriversListJob?.cancel()
+      adminDriversListJob = viewModelScope.launch {
+        repo.observeAllAuthorizedDrivers().collect { list ->
+          _uiState.update { it.copy(authorizedDriversList = list) }
+        }
+      }
+    }
+
     userProfileJob?.cancel()
     userProfileJob = viewModelScope.launch {
       repo.observeUserProfile(uid).collect { profile ->
         if (profile != null) {
-          val resolvedName = profile.displayName.ifBlank { initialUserName.ifBlank { "Usuário" } }
+          val resolvedName = profile.displayName.ifBlank { initialUserName.ifBlank { "Cliente" } }
+          val canBeDriver = _uiState.value.isAuthorizedDriver
           _uiState.update { state ->
+            val nextRole =
+              if (canBeDriver && (savedMode == "driver" || profile.role == "driver")) UserRole.DriverAdmin
+              else UserRole.Client
             state.copy(
-              rider = state.rider.copy(id = uid, name = resolvedName, phone = profile.phone),
+              rider = state.rider.copy(id = uid, name = resolvedName, phone = profile.phone, email = normalizedEmail),
+              userRole = nextRole,
             )
           }
-          if (profile.role == "driver") {
-            DriverPreferences.saveAppMode(getApplication(), "driver")
-            _uiState.update { it.copy(userRole = UserRole.DriverAdmin, appModeChosen = true) }
-          } else if (profile.role == "passenger" && profile.linkedDriverId.isNotBlank()) {
-            DriverPreferences.saveAppMode(getApplication(), "passenger")
-            DriverPreferences.saveLinkedDriver(getApplication(), profile.linkedDriverId, null)
-            _uiState.update { it.copy(userRole = UserRole.Client, appModeChosen = true) }
-            observeLinkedDriver(profile.linkedDriverId)
+        }
+      }
+    }
+
+    passengerFriendshipsJob?.cancel()
+    passengerFriendshipsJob = viewModelScope.launch {
+      repo.observeFriendshipsForPassenger(uid).collect { friendships ->
+        val accepted = friendships.filter { it.status == "accepted" }
+        val preferredId = _uiState.value.selectedFriendDriverId ?: savedLinkedDriverId
+        val activeFriendship = accepted.firstOrNull { it.driverId == preferredId } ?: accepted.firstOrNull()
+
+        _uiState.update { state ->
+          state.copy(
+            passengerFriendships = friendships,
+            selectedFriendDriverId = activeFriendship?.driverId,
+          )
+        }
+
+        if (activeFriendship != null) {
+          observeLinkedDriver(activeFriendship.driverId)
+        } else {
+          linkedDriverJob?.cancel()
+          linkedDriverJob = null
+          _uiState.update { state ->
+            if (state.userRole == UserRole.Client) {
+              state.copy(linkedDriver = null)
+            } else {
+              state
+            }
           }
         }
+      }
+    }
+
+    driverFriendshipsJob?.cancel()
+    driverFriendshipsJob = viewModelScope.launch {
+      repo.observeFriendshipsForDriver(uid).collect { requests ->
+        _uiState.update { it.copy(driverFriendships = requests) }
       }
     }
 
@@ -208,10 +351,10 @@ class UberViewModel @JvmOverloads constructor(
           )
           _uiState.update { state ->
             val info = drv.toDriverInfo()
-            val shouldApplyToProducts = state.userRole == UserRole.DriverAdmin || state.linkedDriver == null
+            val shouldApplyToProducts = state.userRole == UserRole.DriverAdmin
             state.copy(
               myDriverProfile = drv,
-              driverWhatsAppNumber = if (shouldApplyToProducts) drv.phone else state.driverWhatsAppNumber,
+              driverWhatsAppNumber = if (shouldApplyToProducts || state.driverWhatsAppNumber.isBlank()) drv.phone else state.driverWhatsAppNumber,
               drivers = if (shouldApplyToProducts) listOf(info) else state.drivers,
               products = if (shouldApplyToProducts) {
                 state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") }
@@ -225,15 +368,40 @@ class UberViewModel @JvmOverloads constructor(
     driverRidesJob?.cancel()
     driverRidesJob = viewModelScope.launch {
       repo.observeRidesForDriver(uid).collect { rides ->
+        val currentState = _uiState.value
+        val activePopupId = currentState.incomingRidePopup?.id
+        val popupStillPending = activePopupId == null || rides.any { it.id == activePopupId && it.status == "pending" }
+        if (!popupStillPending) {
+          RideAlertNotifier.stopAlert(getApplication())
+        }
+
+        val pendingRides = rides.filter { it.status == "pending" }
+        val newlyArrivedPending = pendingRides.firstOrNull { !alertedPendingRideIds.contains(it.id) }
+        pendingRides.forEach { alertedPendingRideIds.add(it.id) }
+
+        if (newlyArrivedPending != null && currentState.userRole == UserRole.DriverAdmin && currentState.isDriverOnline) {
+          if (isAppInForeground) {
+            RideAlertNotifier.playForegroundAlertSound(getApplication())
+          } else {
+            RideAlertNotifier.notifyBackgroundIncomingRide(getApplication(), newlyArrivedPending)
+          }
+        }
+
         _uiState.update { state ->
           val driverPast = if (state.userRole == UserRole.DriverAdmin) {
             rides.filter { it.status == "completed" }.map { it.toPastTrip() }
           } else {
             state.pastTrips
           }
+          val nextPopup = when {
+            newlyArrivedPending != null && state.userRole == UserRole.DriverAdmin && state.isDriverOnline -> newlyArrivedPending
+            !popupStillPending -> null
+            else -> state.incomingRidePopup
+          }
           state.copy(
             liveDriverRides = rides,
             pastTrips = if (state.userRole == UserRole.DriverAdmin) driverPast else state.pastTrips,
+            incomingRidePopup = nextPopup,
           )
         }
       }
@@ -266,15 +434,11 @@ class UberViewModel @JvmOverloads constructor(
       }
     }
 
-    if (!savedLinkedDriverId.isNullOrBlank()) {
-      observeLinkedDriver(savedLinkedDriverId)
-    }
-
     refreshAvailableDrivers()
 
-    val deepLink = initialDeepLinkCode.trim().uppercase()
+    val deepLink = extractCodeFromQrPayload(initialDeepLinkCode)
     if (deepLink.isNotEmpty()) {
-      linkPassengerToDriverByCode(deepLink)
+      validateDriverCodeOrQr(deepLink, fromQr = true)
     }
   }
 
@@ -289,9 +453,11 @@ class UberViewModel @JvmOverloads constructor(
           _uiState.update { state ->
             state.copy(
               linkedDriver = drv,
-              driverWhatsAppNumber = drv.phone,
-              drivers = listOf(info),
-              products = state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") },
+              driverWhatsAppNumber = if (state.userRole == UserRole.Client) drv.phone else state.driverWhatsAppNumber,
+              drivers = if (state.userRole == UserRole.Client) listOf(info) else state.drivers,
+              products = if (state.userRole == UserRole.Client) {
+                state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") }
+              } else state.products,
             )
           }
         }
@@ -373,11 +539,61 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
+  // =====================================================================
+  // Super-Admin Actions (sb4fun88@gmail.com only)
+  // =====================================================================
+
+  fun authorizeDriverByAdmin(email: String, phone: String) {
+    if (!_uiState.value.isSuperAdmin) {
+      _uiState.update { it.copy(adminAuthNotice = "Apenas o administrador principal pode autorizar motoristas.") }
+      return
+    }
+    val repo = repository ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSavingAuthorizedDriver = true, adminAuthNotice = null) }
+      repo.addAuthorizedDriver(email, phone)
+        .onSuccess {
+          _uiState.update {
+            it.copy(
+              isSavingAuthorizedDriver = false,
+              adminAuthNotice = "✓ Motorista ${email.trim().lowercase()} autorizado! Ao entrar com este Google, o painel de motorista será liberado.",
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSavingAuthorizedDriver = false,
+              adminAuthNotice = err.localizedMessage ?: "Erro ao autorizar motorista.",
+            )
+          }
+        }
+    }
+  }
+
+  fun removeAuthorizedDriverByAdmin(email: String) {
+    if (!_uiState.value.isSuperAdmin) return
+    val repo = repository ?: return
+    viewModelScope.launch {
+      repo.deactivateAuthorizedDriver(email)
+        .onSuccess {
+          _uiState.update { it.copy(adminAuthNotice = "Acesso de motorista removido para $email.") }
+        }
+        .onFailure { err ->
+          _uiState.update { it.copy(adminAuthNotice = err.localizedMessage ?: "Erro ao remover autorização.") }
+        }
+    }
+  }
+
+  // =====================================================================
+  // Client Friend Code / QR Validation & Requests
+  // =====================================================================
+
   fun handleDeepLinkCode(codeOrId: String) {
-    val cleaned = codeOrId.trim().uppercase()
+    val cleaned = extractCodeFromQrPayload(codeOrId)
     if (cleaned.isEmpty()) return
     _uiState.update { it.copy(pendingDeepLinkCode = cleaned) }
-    linkPassengerToDriverByCode(cleaned)
+    validateDriverCodeOrQr(cleaned, fromQr = true)
   }
 
   fun refreshAvailableDrivers() {
@@ -389,7 +605,151 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
+  fun validateDriverCodeOrQr(rawCodeOrQr: String, fromQr: Boolean) {
+    val cleaned = extractCodeFromQrPayload(rawCodeOrQr)
+    if (cleaned.length < 4) {
+      _uiState.update {
+        it.copy(
+          driverJoinError = "Digite ou escaneie um código válido (mínimo 4 caracteres).",
+          validatedDriverForCode = null,
+        )
+      }
+      return
+    }
+    val repo = repository ?: return
+    viewModelScope.launch {
+      _uiState.update {
+        it.copy(
+          isLinkingDriver = true,
+          driverJoinError = null,
+          friendRequestNotice = null,
+        )
+      }
+      repo.findDriverByInviteCode(cleaned)
+        .onSuccess { drv ->
+          val resolved = drv ?: repo.getDriverById(rawCodeOrQr.trim()).getOrNull()
+          if (resolved != null) {
+            if (fromQr) {
+              _uiState.update {
+                it.copy(
+                  validatedDriverForCode = resolved,
+                  validatedAddedVia = "qrcode",
+                )
+              }
+              sendFriendRequest(resolved, addedVia = "qrcode")
+            } else {
+              _uiState.update {
+                it.copy(
+                  isLinkingDriver = false,
+                  validatedDriverForCode = resolved,
+                  validatedAddedVia = "code",
+                  driverJoinError = null,
+                  friendRequestNotice = "Código validado! Confirme abaixo para adicionar ${resolved.name} como amigo.",
+                )
+              }
+            }
+          } else {
+            _uiState.update {
+              it.copy(
+                isLinkingDriver = false,
+                validatedDriverForCode = null,
+                driverJoinError = "Nenhum motorista encontrado com o código \"$cleaned\".",
+              )
+            }
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isLinkingDriver = false,
+              validatedDriverForCode = null,
+              driverJoinError = err.localizedMessage ?: "Erro ao validar código.",
+            )
+          }
+        }
+    }
+  }
+
+  fun sendFriendRequest(driver: FirestoreDriver, addedVia: String) {
+    val repo = repository ?: return
+    val uid = userId ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isLinkingDriver = true, driverJoinError = null) }
+      val cur = _uiState.value
+      repo.requestDriverFriendship(
+        driver = driver,
+        passengerId = uid,
+        passengerName = cur.rider.name.ifBlank { cur.currentUserName },
+        passengerEmail = cur.currentUserEmail,
+        addedVia = addedVia,
+      ).onSuccess { friendship ->
+        val msg =
+          if (friendship.status == "accepted") {
+            "Você e ${driver.name} já são amigos! Pode pedir sua corrida."
+          } else {
+            "Pedido de amizade enviado para ${driver.name}! Aguardando o motorista aceitar."
+          }
+        _uiState.update {
+          it.copy(
+            isLinkingDriver = false,
+            validatedDriverForCode = null,
+            driverJoinError = null,
+            friendRequestNotice = msg,
+          )
+        }
+      }.onFailure { err ->
+        _uiState.update {
+          it.copy(
+            isLinkingDriver = false,
+            driverJoinError = err.localizedMessage ?: "Não foi possível enviar pedido de amizade.",
+          )
+        }
+      }
+    }
+  }
+
+  fun selectActiveDriverFriend(driverId: String) {
+    val isAccepted = _uiState.value.acceptedDriverFriends.any { it.driverId == driverId }
+    if (!isAccepted) return
+    _uiState.update {
+      it.copy(
+        selectedFriendDriverId = driverId,
+        activeModal = ActiveSheetModal.None,
+      )
+    }
+    observeLinkedDriver(driverId)
+  }
+
+  fun acceptFriendRequest(friendship: FirestoreFriendship) {
+    val repo = repository ?: return
+    viewModelScope.launch {
+      repo.respondToFriendship(friendship.friendshipId, accept = true)
+        .onFailure { err ->
+          _uiState.update { it.copy(firebaseSyncError = err.localizedMessage) }
+        }
+    }
+  }
+
+  fun rejectFriendRequest(friendship: FirestoreFriendship) {
+    val repo = repository ?: return
+    viewModelScope.launch {
+      repo.respondToFriendship(friendship.friendshipId, accept = false)
+        .onFailure { err ->
+          _uiState.update { it.copy(firebaseSyncError = err.localizedMessage) }
+        }
+    }
+  }
+
   fun chooseDriverMode() {
+    if (!_uiState.value.isAuthorizedDriver) {
+      _uiState.update {
+        it.copy(
+          userRole = UserRole.Client,
+          driverJoinError = "Apenas motoristas autorizados por ${UberFirestoreRepository.SUPER_ADMIN_EMAIL} podem acessar o painel.",
+        )
+      }
+      return
+    }
     DriverPreferences.saveAppMode(getApplication(), "driver")
     _uiState.update {
       it.copy(
@@ -412,88 +772,9 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
-  fun linkPassengerToDriverByCode(inviteCode: String) {
-    val normalized = inviteCode.trim().uppercase()
-    if (normalized.length < 4) {
-      _uiState.update { it.copy(driverJoinError = "Digite o código do motorista (mínimo 4 caracteres).") }
-      return
-    }
-    val repo = repository ?: return
-    viewModelScope.launch {
-      _uiState.update { it.copy(isLinkingDriver = true, driverJoinError = null) }
-      repo.findDriverByInviteCode(normalized)
-        .onSuccess { drv ->
-          if (drv != null) {
-            bindClientToDriver(drv)
-          } else {
-            // Also try direct driverId fallback if a UID link was shared
-            repo.getDriverById(inviteCode.trim()).onSuccess { byId ->
-              if (byId != null) {
-                bindClientToDriver(byId)
-              } else {
-                _uiState.update {
-                  it.copy(
-                    isLinkingDriver = false,
-                    driverJoinError = "Nenhum motorista ativo encontrado com o código \"$normalized\".",
-                  )
-                }
-              }
-            }.onFailure { err ->
-              _uiState.update {
-                it.copy(
-                  isLinkingDriver = false,
-                  driverJoinError = err.localizedMessage ?: "Erro ao buscar motorista.",
-                )
-              }
-            }
-          }
-        }
-        .onFailure { err ->
-          _uiState.update {
-            it.copy(
-              isLinkingDriver = false,
-              driverJoinError = err.localizedMessage ?: "Erro de conexão com o Firebase.",
-            )
-          }
-        }
-    }
-  }
-
-  fun bindClientToDriver(drv: FirestoreDriver) {
-    DriverPreferences.saveAppMode(getApplication(), "passenger")
-    DriverPreferences.saveLinkedDriver(getApplication(), drv.driverId, drv.inviteCode)
-    val info = drv.toDriverInfo()
-    _uiState.update { state ->
-      state.copy(
-        userRole = UserRole.Client,
-        appModeChosen = true,
-        linkedDriver = drv,
-        isLinkingDriver = false,
-        driverJoinError = null,
-        driverWhatsAppNumber = drv.phone,
-        drivers = listOf(info),
-        products = state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") },
-        activeModal = ActiveSheetModal.None,
-      )
-    }
-    observeLinkedDriver(drv.driverId)
-    val uid = userId
-    if (repository != null && uid != null) {
-      viewModelScope.launch {
-        repository.saveUserProfile(
-          uid = uid,
-          displayName = _uiState.value.currentUserName.ifBlank { _uiState.value.rider.name },
-          phone = _uiState.value.rider.phone,
-          role = "passenger",
-          linkedDriverId = drv.driverId,
-        )
-      }
-    }
-  }
-
   fun openRoleSelection() {
     refreshAvailableDrivers()
-    _uiState.update { it.copy(appModeChosen = false, activeModal = ActiveSheetModal.None, ridePhase = RidePhase.None) }
+    _uiState.update { it.copy(activeModal = ActiveSheetModal.ManageFriends, ridePhase = RidePhase.None) }
   }
 
   fun fetchDeviceLocation(context: Context) {
@@ -508,6 +789,10 @@ class UberViewModel @JvmOverloads constructor(
             userCurrentLocationName = addressName.ifBlank { "Sua localização atual (GPS)" },
             hasRealGpsLocation = true,
           )
+        }
+        val uid = userId
+        if (repository != null && uid != null && _uiState.value.isAuthorizedDriver && _uiState.value.myDriverProfile != null) {
+          repository.updateDriverLocation(uid, gpsCoord.lat, gpsCoord.lon)
         }
       } else {
         _uiState.update { state ->
@@ -525,6 +810,10 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun setUserRole(role: UserRole) {
+    if (role == UserRole.DriverAdmin && !_uiState.value.isAuthorizedDriver) {
+      _uiState.update { it.copy(userRole = UserRole.Client) }
+      return
+    }
     val modeStr = if (role == UserRole.DriverAdmin) "driver" else "passenger"
     DriverPreferences.saveAppMode(getApplication(), modeStr)
     _uiState.update { it.copy(userRole = role, appModeChosen = true, activeModal = ActiveSheetModal.None) }
@@ -551,6 +840,12 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun updateDriverProfile(name: String, phone: String, vehicle: String, plate: String, color: String = "Branco") {
+    if (!_uiState.value.isAuthorizedDriver) {
+      _uiState.update {
+        it.copy(firebaseSyncError = "Conta não autorizada como motorista.")
+      }
+      return
+    }
     val cleanPhone = phone.filter { it.isDigit() }
     val cleanName = name.trim().ifBlank { "Motorista" }
     val cleanVehicle = vehicle.trim().ifBlank { "Carro" }
@@ -576,15 +871,19 @@ class UberViewModel @JvmOverloads constructor(
 
     val uid = userId
     if (repository != null && uid != null) {
+      val coord = _uiState.value.userCurrentCoordinate
       viewModelScope.launch {
         _uiState.update { it.copy(isSavingDriverProfile = true, firebaseSyncError = null) }
         repository.saveDriverProfile(
           driverId = uid,
+          email = normalizedEmail,
           name = cleanName,
           phone = cleanPhone,
           vehicleModel = cleanVehicle,
           vehicleColor = cleanColor,
           plate = cleanPlate,
+          lat = coord.lat,
+          lon = coord.lon,
         ).onSuccess { drv ->
           _uiState.update { it.copy(myDriverProfile = drv, isSavingDriverProfile = false) }
         }.onFailure { err ->
@@ -606,12 +905,54 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun advanceRideAsDriver(ride: FirestoreRide, newStatus: String) {
+    RideAlertNotifier.stopAlert(getApplication())
+    if (_uiState.value.incomingRidePopup?.id == ride.id) {
+      _uiState.update { it.copy(incomingRidePopup = null) }
+    }
     val repo = repository ?: return
     viewModelScope.launch {
       repo.updateRideStatus(ride.id, newStatus).onFailure { err ->
         _uiState.update { it.copy(firebaseSyncError = err.localizedMessage) }
       }
     }
+  }
+
+  fun setAppForeground(inForeground: Boolean) {
+    isAppInForeground = inForeground
+  }
+
+  fun selectDriverTab(tab: DriverTab) {
+    _uiState.update { it.copy(driverTab = tab) }
+  }
+
+  fun toggleDriverOnline() {
+    _uiState.update { state ->
+      val next = !state.isDriverOnline
+      if (!next) {
+        RideAlertNotifier.stopAlert(getApplication())
+      }
+      state.copy(
+        isDriverOnline = next,
+        incomingRidePopup = if (next) state.incomingRidePopup else null,
+      )
+    }
+  }
+
+  fun dismissIncomingRidePopup() {
+    RideAlertNotifier.stopAlert(getApplication())
+    _uiState.update { it.copy(incomingRidePopup = null) }
+  }
+
+  fun reopenPendingRidePopup(ride: FirestoreRide) {
+    _uiState.update { it.copy(incomingRidePopup = ride) }
+  }
+
+  fun acceptIncomingRide(ride: FirestoreRide) {
+    advanceRideAsDriver(ride, "accepted")
+  }
+
+  fun declineIncomingRide(ride: FirestoreRide) {
+    advanceRideAsDriver(ride, "cancelled")
   }
 
   fun updateSearchQuery(query: String) {
@@ -631,6 +972,15 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun openWhereTo(initialQuery: String = "") {
+    if (repository != null && !_uiState.value.hasAcceptedFriend) {
+      _uiState.update {
+        it.copy(
+          rideStatusNotice = "Adicione e aguarde o aceite de 1 motorista amigo antes de pedir uma corrida.",
+          activeModal = ActiveSheetModal.ManageFriends,
+        )
+      }
+      return
+    }
     cancelJobs()
     _uiState.update {
       it.copy(
@@ -668,6 +1018,15 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun selectDestination(place: Place) {
+    if (repository != null && !_uiState.value.hasAcceptedFriend) {
+      _uiState.update {
+        it.copy(
+          rideStatusNotice = "Adicione e aguarde o aceite de 1 motorista amigo antes de pedir uma corrida.",
+          activeModal = ActiveSheetModal.ManageFriends,
+        )
+      }
+      return
+    }
     cancelJobs()
     val origin = _uiState.value.userCurrentCoordinate
     val route = Routes.routeForDestination(place.id, place.coordinate, origin)
@@ -739,6 +1098,43 @@ class UberViewModel @JvmOverloads constructor(
   fun confirmPickupAndFindDriver() {
     cancelJobs()
     val state = _uiState.value
+    val repo = repository
+    val uid = userId
+
+    if (repo == null) {
+      _uiState.update {
+        it.copy(
+          ridePhase = RidePhase.FindingRide,
+          approachProgress = 0f,
+          driverArrived = false,
+          tripProgress = 0f,
+          firebaseSyncError = null,
+        )
+      }
+      flowJob = viewModelScope.launch {
+        delay(DemoScript.NORMAL_FINDING_DURATION_MS)
+        startDriverArriving(durationMs = DemoScript.NORMAL_APPROACH_DURATION_MS, arriveAtEnd = true)
+      }
+      return
+    }
+
+    val acceptedDriverId = state.acceptedDriverFriends
+      .firstOrNull { it.driverId == state.linkedDriver?.driverId }?.driverId
+      ?: state.acceptedDriverFriends.firstOrNull()?.driverId
+
+    val targetDriver = state.linkedDriver?.takeIf { it.driverId == acceptedDriverId }
+
+    if (uid == null || targetDriver == null || acceptedDriverId == null) {
+      _uiState.update {
+        it.copy(
+          ridePhase = RidePhase.None,
+          firebaseSyncError = "Você só pode chamar corridas para um motorista amigo aceito.",
+          activeModal = ActiveSheetModal.ManageFriends,
+        )
+      }
+      return
+    }
+
     _uiState.update {
       it.copy(
         ridePhase = RidePhase.FindingRide,
@@ -749,50 +1145,35 @@ class UberViewModel @JvmOverloads constructor(
       )
     }
 
-    val repo = repository
-    val uid = userId
-    val targetDriver = state.linkedDriver ?: state.myDriverProfile ?: state.availableDrivers.firstOrNull()
-
-    if (repo != null && uid != null && targetDriver != null) {
-      val dest = state.selectedDestination
-      val ride = FirestoreRide(
-        passengerId = uid,
-        passengerName = state.rider.name.ifBlank { "Passageiro" },
-        passengerPhone = state.rider.phone,
-        driverId = targetDriver.driverId,
-        driverName = targetDriver.name,
-        vehicleLabel = "${targetDriver.vehicleModel} · ${targetDriver.plate}",
-        originName = state.userCurrentLocationName.ifBlank { "Matinhos - PR" },
-        originLat = state.userCurrentCoordinate.lat,
-        originLon = state.userCurrentCoordinate.lon,
-        destinationName = dest?.name ?: "Matinhos",
-        destinationAddress = dest?.address ?: "Matinhos - PR",
-        destLat = dest?.coordinate?.lat ?: Routes.doloresPickup.lat,
-        destLon = dest?.coordinate?.lon ?: Routes.doloresPickup.lon,
-        priceBrl = state.selectedProduct.priceUsd,
-        paymentMethod = state.paymentMethodLabel,
-      )
-      flowJob = viewModelScope.launch {
-        repo.createRideRequest(ride)
-          .onSuccess { rideId ->
-            _uiState.update { it.copy(activeRideId = rideId, activeRideStatus = "pending") }
+    val dest = state.selectedDestination
+    val ride = FirestoreRide(
+      passengerId = uid,
+      passengerName = state.rider.name.ifBlank { "Cliente" },
+      passengerPhone = state.rider.phone,
+      driverId = targetDriver.driverId,
+      driverName = targetDriver.name,
+      vehicleLabel = "${targetDriver.vehicleModel} · ${targetDriver.plate}",
+      originName = state.userCurrentLocationName.ifBlank { "Matinhos - PR" },
+      originLat = state.userCurrentCoordinate.lat,
+      originLon = state.userCurrentCoordinate.lon,
+      destinationName = dest?.name ?: "Matinhos",
+      destinationAddress = dest?.address ?: "Matinhos - PR",
+      destLat = dest?.coordinate?.lat ?: Routes.doloresPickup.lat,
+      destLon = dest?.coordinate?.lon ?: Routes.doloresPickup.lon,
+      priceBrl = state.selectedProduct.priceUsd,
+      paymentMethod = state.paymentMethodLabel,
+      seatOption = state.seatOptionLabel,
+    )
+    flowJob = viewModelScope.launch {
+      repo.createRideRequest(ride)
+        .onSuccess { rideId ->
+          _uiState.update { it.copy(activeRideId = rideId, activeRideStatus = "pending") }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(firebaseSyncError = "Não foi possível enviar pedido ao Firebase: ${err.localizedMessage}")
           }
-          .onFailure { err ->
-            _uiState.update {
-              it.copy(firebaseSyncError = "Não foi possível enviar pedido ao Firebase: ${err.localizedMessage}")
-            }
-          }
-      }
-    } else if (repo == null) {
-      // Offline / Robolectric test mode fallback
-      flowJob = viewModelScope.launch {
-        delay(DemoScript.NORMAL_FINDING_DURATION_MS)
-        startDriverArriving(durationMs = DemoScript.NORMAL_APPROACH_DURATION_MS, arriveAtEnd = true)
-      }
-    } else {
-      _uiState.update {
-        it.copy(firebaseSyncError = "Vincule um motorista antes de chamar via servidor Firebase.")
-      }
+        }
     }
   }
 
@@ -956,6 +1337,16 @@ class UberViewModel @JvmOverloads constructor(
     _uiState.update { it.copy(paymentMethodLabel = label, activeModal = ActiveSheetModal.None) }
   }
 
+  fun setSeatOption(seats: Int, preference: String) {
+    _uiState.update {
+      it.copy(
+        selectedSeats = seats.coerceIn(1, 4),
+        seatPreference = preference.ifBlank { "Indiferente" },
+        activeModal = ActiveSheetModal.None,
+      )
+    }
+  }
+
   fun toggleUberOne() {
     _uiState.update { state ->
       state.copy(
@@ -1050,7 +1441,6 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun triggerHookMode() {
-    // No-op or quick demo preview using active Matinhos destination
     val firstPlace = _uiState.value.places.firstOrNull() ?: return
     selectDestination(firstPlace)
   }

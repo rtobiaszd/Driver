@@ -15,12 +15,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -44,22 +48,28 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.components.UberModalHost
+import com.example.data.DriverPreferences
 import com.example.data.FixtureDataSource
-import com.example.firebase.GoogleAuthManager
-import com.example.firebase.UberFirestoreRepository
+import com.example.data.RideAlertNotifier
 import com.example.features.account.AccountScreen
 import com.example.features.activity.ActivityScreen
+import com.example.features.auth.ClientFriendGateScreen
 import com.example.features.auth.GoogleSignInScreen
-import com.example.features.auth.RoleSelectionScreen
 import com.example.features.driver.DriverAdminScreen
 import com.example.features.home.HomeScreen
 import com.example.features.ride.RideFlowOverlay
 import com.example.features.services.ServicesScreen
+import com.example.firebase.GoogleAuthManager
+import com.example.firebase.UberFirestoreRepository
+import com.example.model.DriverTab
 import com.example.model.MainTab
 import com.example.model.RidePhase
 import com.example.model.UserRole
@@ -80,6 +90,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     deepLinkCodeState.value = extractDriverCode(intent)
+    RideAlertNotifier.ensureChannel(this)
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE),
@@ -178,10 +189,24 @@ fun AuthGateRoot(deepLinkCode: String) {
               userId = user.uid,
               initialUserName = user.displayName ?: "",
               initialDeepLinkCode = deepLinkCode,
+              userEmail = user.email ?: "",
             )
           }
         },
       )
+
+      val lifecycleOwner = LocalLifecycleOwner.current
+      DisposableEffect(lifecycleOwner, vm) {
+        val observer = LifecycleEventObserver { _, event ->
+          when (event) {
+            Lifecycle.Event.ON_START -> vm.setAppForeground(true)
+            Lifecycle.Event.ON_STOP -> vm.setAppForeground(false)
+            else -> Unit
+          }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+      }
 
       LaunchedEffect(deepLinkCode) {
         if (deepLinkCode.isNotEmpty()) {
@@ -193,6 +218,8 @@ fun AuthGateRoot(deepLinkCode: String) {
         viewModel = vm,
         onSignOutClick = {
           scope.launch {
+            RideAlertNotifier.stopAlert(context)
+            DriverPreferences.saveAppMode(context, null)
             GoogleAuthManager.signOut(context)
             currentUser = null
           }
@@ -209,8 +236,8 @@ fun UberRootApp(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-  if (!uiState.appModeChosen) {
-    RoleSelectionScreen(
+  if (uiState.userRole == UserRole.Client && uiState.requiresAcceptedFriendGate && !uiState.hasAcceptedFriend) {
+    ClientFriendGateScreen(
       uiState = uiState,
       viewModel = viewModel,
       onSignOutClick = onSignOutClick,
@@ -223,15 +250,56 @@ fun UberRootApp(
       Scaffold(
         containerColor = UberColors.White,
         contentWindowInsets = WindowInsets.navigationBars,
+        bottomBar = {
+          NavigationBar(
+            containerColor = UberColors.White,
+            tonalElevation = 2.dp,
+          ) {
+            val driverTabs =
+              listOf(
+                Triple(DriverTab.MapHome, "Mapa", Pair(Icons.Filled.Map, Icons.Outlined.Map)),
+                Triple(DriverTab.Settings, "Configurações", Pair(Icons.Filled.Settings, Icons.Outlined.Settings)),
+              )
+            driverTabs.forEach { (tab, label, icons) ->
+              val selected = uiState.driverTab == tab
+              NavigationBarItem(
+                selected = selected,
+                onClick = { viewModel.selectDriverTab(tab) },
+                icon = {
+                  Icon(
+                    imageVector = if (selected) icons.first else icons.second,
+                    contentDescription = label,
+                  )
+                },
+                label = {
+                  Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                      fontSize = 11.sp,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                  )
+                },
+                colors =
+                  NavigationBarItemDefaults.colors(
+                    selectedIconColor = UberColors.Black,
+                    selectedTextColor = UberColors.Black,
+                    unselectedIconColor = UberColors.SecondaryText,
+                    unselectedTextColor = UberColors.SecondaryText,
+                    indicatorColor = Color.Transparent,
+                  ),
+                modifier = Modifier.testTag("driver_tab_${label.lowercase()}"),
+              )
+            }
+          }
+        },
       ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-          DriverAdminScreen(
-            uiState = uiState,
-            viewModel = viewModel,
-            contentPadding = innerPadding,
-            onSignOutClick = onSignOutClick,
-          )
-        }
+        DriverAdminScreen(
+          uiState = uiState,
+          viewModel = viewModel,
+          contentPadding = innerPadding,
+          onSignOutClick = onSignOutClick,
+        )
       }
       UberModalHost(uiState = uiState, viewModel = viewModel)
     }

@@ -71,8 +71,8 @@ fun RideFlowOverlay(
   if (isMapSheetPhase) {
     val estimatedSheetHeightDp =
       when (phase) {
-        RidePhase.ChooseRide -> 372.dp
-        RidePhase.ConfirmPickup -> 185.dp
+        RidePhase.ChooseRide -> 426.dp
+        RidePhase.ConfirmPickup -> 205.dp
         RidePhase.FindingRide -> 165.dp
         RidePhase.DriverArriving -> if (uiState.driverArrived) 305.dp else 255.dp
         RidePhase.OnTrip -> 240.dp

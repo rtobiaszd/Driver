@@ -53,6 +53,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.features.auth.ManageDriverFriendsSheet
 import com.example.model.ActiveSheetModal
 import com.example.theme.Brand
 import com.example.theme.UberColors
@@ -86,6 +87,7 @@ fun UberModalHost(
       when (modal) {
         ActiveSheetModal.PickupTime -> PickupTimeSheet(uiState, viewModel)
         ActiveSheetModal.RiderTarget -> RiderTargetSheet(uiState, viewModel)
+        ActiveSheetModal.SeatOption -> SeatOptionSheet(uiState, viewModel)
         ActiveSheetModal.PaymentMethod -> PaymentMethodSheet(uiState, viewModel)
         ActiveSheetModal.DriverChat -> DriverChatSheet(uiState, viewModel)
         ActiveSheetModal.DriverCall -> DriverCallSheet(uiState, viewModel)
@@ -97,6 +99,7 @@ fun UberModalHost(
         is ActiveSheetModal.SavedPlaceDetail -> SavedPlaceSheet(modal, viewModel)
         ActiveSheetModal.AddDriver -> AddDriverSheet(viewModel)
         ActiveSheetModal.AddRide -> AddRideSheet(viewModel)
+        ActiveSheetModal.ManageFriends -> ManageDriverFriendsSheet(uiState, viewModel)
         ActiveSheetModal.None -> Unit
       }
     }
@@ -148,6 +151,78 @@ private fun RiderTargetSheet(uiState: UberUiState, viewModel: UberViewModel) {
       Text(option, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
       if (selected) Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = UberColors.Black)
     }
+  }
+}
+
+@Composable
+private fun SeatOptionSheet(uiState: UberUiState, viewModel: UberViewModel) {
+  var seats by remember(uiState.selectedSeats) { mutableStateOf(uiState.selectedSeats) }
+  var pref by remember(uiState.seatPreference) { mutableStateOf(uiState.seatPreference) }
+  val prefs = listOf("Indiferente", "Banco da frente", "Banco traseiro", "Com porta-malas")
+
+  Text("Opções de lugar", style = MaterialTheme.typography.titleLarge)
+  Spacer(Modifier.height(4.dp))
+  Text(
+    "Informe quantos lugares precisa e se tem preferência no carro.",
+    style = MaterialTheme.typography.bodySmall,
+    color = UberColors.SecondaryText,
+  )
+  Spacer(Modifier.height(14.dp))
+  Text("Quantidade de lugares", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
+  Spacer(Modifier.height(8.dp))
+  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    (1..4).forEach { count ->
+      val selected = seats == count
+      Surface(
+        color = if (selected) UberColors.Black else UberColors.SelectedRow,
+        shape = RoundedCornerShape(12.dp),
+        modifier =
+          Modifier
+            .weight(1f)
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { seats = count }
+            .testTag("seat_count_$count"),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Text(
+            text = "$count ${if (count == 1) "lugar" else "lugares"}",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) UberColors.White else UberColors.Black,
+          )
+        }
+      }
+    }
+  }
+
+  Spacer(Modifier.height(16.dp))
+  Text("Preferência no veículo", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
+  Spacer(Modifier.height(8.dp))
+  prefs.forEach { option ->
+    val selected = pref == option
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(12.dp))
+          .background(if (selected) UberColors.SelectedRow else UberColors.White)
+          .clickable { pref = option }
+          .padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(option, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+      if (selected) Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = UberColors.Black)
+    }
+  }
+
+  Spacer(Modifier.height(14.dp))
+  Button(
+    onClick = { viewModel.setSeatOption(seats, pref) },
+    colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+    shape = RoundedCornerShape(12.dp),
+    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirm_seat_option_button"),
+  ) {
+    Text("Confirmar lugar", style = MaterialTheme.typography.titleMedium)
   }
 }
 

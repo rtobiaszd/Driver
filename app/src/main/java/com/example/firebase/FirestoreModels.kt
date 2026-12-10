@@ -42,9 +42,42 @@ data class FirestoreUserProfile(
 
 @Keep
 @IgnoreExtraProperties
+data class FirestoreAuthorizedDriver(
+  @DocumentId val id: String = "",
+  val email: String = "",
+  val phone: String = "",
+  val addedByEmail: String = "",
+  @get:PropertyName("isActive")
+  @set:PropertyName("isActive")
+  var isActive: Boolean = true,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+) {
+  fun toCreateMap(): Map<String, Any> = mapOf(
+    "email" to email.trim().lowercase(),
+    "phone" to phone.filter { it.isDigit() }.take(30),
+    "addedByEmail" to addedByEmail.trim().lowercase(),
+    "isActive" to isActive,
+    "createdAt" to FieldValue.serverTimestamp(),
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+
+  fun toUpdateMap(existingCreatedAt: Any): Map<String, Any> = mapOf(
+    "email" to email.trim().lowercase(),
+    "phone" to phone.filter { it.isDigit() }.take(30),
+    "addedByEmail" to addedByEmail.trim().lowercase(),
+    "isActive" to isActive,
+    "createdAt" to existingCreatedAt,
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+}
+
+@Keep
+@IgnoreExtraProperties
 data class FirestoreDriver(
   @DocumentId val id: String = "",
   val driverId: String = "",
+  val email: String = "",
   val name: String = "",
   val phone: String = "",
   val vehicleModel: String = "",
@@ -55,11 +88,14 @@ data class FirestoreDriver(
   @set:PropertyName("isActive")
   var isActive: Boolean = true,
   val rating: Double = 5.0,
+  val lat: Double = -25.8285,
+  val lon: Double = -48.5283,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 ) {
   fun toCreateMap(): Map<String, Any> = mapOf(
     "driverId" to driverId,
+    "email" to email.trim().lowercase(),
     "name" to name,
     "phone" to phone,
     "vehicleModel" to vehicleModel,
@@ -68,12 +104,15 @@ data class FirestoreDriver(
     "inviteCode" to inviteCode,
     "isActive" to isActive,
     "rating" to rating,
+    "lat" to lat.coerceIn(-90.0, 90.0),
+    "lon" to lon.coerceIn(-180.0, 180.0),
     "createdAt" to FieldValue.serverTimestamp(),
     "updatedAt" to FieldValue.serverTimestamp(),
   )
 
   fun toUpdateMap(existingCreatedAt: Any): Map<String, Any> = mapOf(
     "driverId" to driverId,
+    "email" to email.trim().lowercase(),
     "name" to name,
     "phone" to phone,
     "vehicleModel" to vehicleModel,
@@ -82,7 +121,44 @@ data class FirestoreDriver(
     "inviteCode" to inviteCode,
     "isActive" to isActive,
     "rating" to rating,
+    "lat" to lat.coerceIn(-90.0, 90.0),
+    "lon" to lon.coerceIn(-180.0, 180.0),
     "createdAt" to existingCreatedAt,
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreFriendship(
+  @DocumentId val id: String = "",
+  val friendshipId: String = "",
+  val driverId: String = "",
+  val driverName: String = "",
+  val driverPhone: String = "",
+  val driverVehicle: String = "",
+  val driverInviteCode: String = "",
+  val passengerId: String = "",
+  val passengerName: String = "",
+  val passengerEmail: String = "",
+  val addedVia: String = "qrcode",
+  val status: String = "pending",
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+) {
+  fun toCreateMap(): Map<String, Any> = mapOf(
+    "friendshipId" to friendshipId,
+    "driverId" to driverId,
+    "driverName" to driverName.take(100),
+    "driverPhone" to driverPhone.take(30),
+    "driverVehicle" to driverVehicle.take(100),
+    "driverInviteCode" to driverInviteCode.take(16),
+    "passengerId" to passengerId,
+    "passengerName" to passengerName.ifBlank { "Cliente" }.take(100),
+    "passengerEmail" to passengerEmail.trim().lowercase().take(160),
+    "addedVia" to addedVia,
+    "status" to "pending",
+    "createdAt" to FieldValue.serverTimestamp(),
     "updatedAt" to FieldValue.serverTimestamp(),
   )
 }
@@ -106,6 +182,7 @@ data class FirestoreRide(
   val destLon: Double = 0.0,
   val priceBrl: Double = 0.0,
   val paymentMethod: String = "Pix / Dinheiro",
+  val seatOption: String = "1 lugar",
   val status: String = "pending",
   val rating: Double = 0.0,
   val tipBrl: Double = 0.0,
@@ -128,6 +205,7 @@ data class FirestoreRide(
     "destLon" to destLon,
     "priceBrl" to priceBrl,
     "paymentMethod" to paymentMethod,
+    "seatOption" to seatOption,
     "status" to "pending",
     "rating" to 0.0,
     "tipBrl" to 0.0,

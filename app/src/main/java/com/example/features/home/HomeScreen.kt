@@ -75,7 +75,7 @@ fun HomeScreen(
       UberWordmark(onLongPressReset = { viewModel.resetToLaunch() })
       Spacer(Modifier.height(10.dp))
 
-      // Active Driver Banner showing exactly which driver this client app is bound to
+      // Active Driver Friend Banner
       Surface(
         color = UberColors.SelectedRow,
         shape = RoundedCornerShape(14.dp),
@@ -83,7 +83,7 @@ fun HomeScreen(
           Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable { viewModel.openRoleSelection() }
+            .clickable { viewModel.openModal(ActiveSheetModal.ManageFriends) }
             .testTag("home_linked_driver_banner"),
       ) {
         Row(
@@ -94,7 +94,7 @@ fun HomeScreen(
           Spacer(Modifier.width(10.dp))
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Motorista: ${activeDriver.name}",
+              text = "Motorista Amigo: ${activeDriver.name}",
               style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
               color = UberColors.Black,
             )
@@ -105,7 +105,7 @@ fun HomeScreen(
             )
           }
           Text(
-            text = "Trocar",
+            text = "Amigos / QR",
             style = MaterialTheme.typography.labelMedium,
             color = UberColors.UberBlue,
           )

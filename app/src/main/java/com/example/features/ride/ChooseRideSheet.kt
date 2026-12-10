@@ -199,35 +199,68 @@ fun ChooseRideSheet(
 
     HorizontalDivider(color = UberColors.Divider)
 
-    // Payment chip + Primary "Choose <name>" button
-    Row(
+    // Payment chip + Seat ("Lugar") chip + Primary "Chamar <name>" button
+    Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Surface(
-        color = UberColors.SelectedRow,
-        shape = RoundedCornerShape(12.dp),
-        modifier =
-          Modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { viewModel.openModal(ActiveSheetModal.PaymentMethod) }
-            .testTag("choose_ride_payment_chip"),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp),
-          verticalAlignment = Alignment.CenterVertically,
+        Surface(
+          color = UberColors.SelectedRow,
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier
+              .weight(1f)
+              .height(48.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .clickable { viewModel.openModal(ActiveSheetModal.PaymentMethod) }
+              .testTag("choose_ride_payment_chip"),
         ) {
-          Icon(Icons.Filled.CreditCard, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(18.dp))
-          Spacer(Modifier.width(6.dp))
-          Text(
-            text = uiState.paymentMethodLabel,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = UberColors.Black,
-            maxLines = 1,
-          )
-          Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(16.dp))
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Filled.CreditCard, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = uiState.paymentMethodLabel,
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = UberColors.Black,
+              maxLines = 1,
+              modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(16.dp))
+          }
+        }
+
+        Surface(
+          color = UberColors.SelectedRow,
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier
+              .height(48.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .clickable { viewModel.openModal(ActiveSheetModal.SeatOption) }
+              .testTag("choose_ride_seats_chip"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Filled.Person, contentDescription = "Lugares", tint = UberColors.Black, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = if (uiState.selectedSeats == 1) "1 lugar" else "${uiState.selectedSeats} lugares",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = UberColors.Black,
+              maxLines = 1,
+            )
+            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(16.dp))
+          }
         }
       }
 
@@ -238,10 +271,10 @@ fun ChooseRideSheet(
         },
         colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.weight(1f).height(52.dp).testTag("choose_ride_confirm_button"),
+        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("choose_ride_confirm_button"),
       ) {
         Text(
-          text = "${Brand.Copy.CHOOSE_PREFIX}${uiState.selectedProduct.name}",
+          text = "${Brand.Copy.CHOOSE_PREFIX}${uiState.selectedProduct.name} · ${uiState.selectedProduct.priceFormatted}",
           style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
           maxLines = 1,
         )

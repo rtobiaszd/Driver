@@ -66,7 +66,7 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
     )
     Spacer(Modifier.height(6.dp))
     Text(
-      text = "Embarque em ${uiState.userCurrentLocationName} · Motorista: ${driver.name} (${driver.vehicleModel} · ${driver.plate})",
+      text = "Embarque em ${uiState.userCurrentLocationName} · ${uiState.seatOptionLabel} · Motorista: ${driver.name} (${driver.vehicleModel} · ${driver.plate})",
       style = MaterialTheme.typography.bodyMedium,
       color = UberColors.SecondaryText,
     )
@@ -101,6 +101,7 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
           val message =
             "🚗 *Novo Pedido Ubertinho*\n\n" +
               "👤 Passageiro: ${uiState.rider.name}\n" +
+              "💺 Lugar: ${uiState.seatOptionLabel}\n" +
               "📍 Embarque: ${uiState.userCurrentLocationName}\n" +
               "🏁 Destino: $destName\n" +
               "💰 Valor: ${prod.priceFormatted}\n\n" +

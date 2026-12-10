@@ -9,97 +9,133 @@
         "displayName": { "type": "string", "description": "Display name of the user." },
         "phone": { "type": "string", "description": "Contact phone number." },
         "role": { "type": "string", "enum": ["driver", "passenger"], "description": "Active role chosen by the user." },
-        "linkedDriverId": { "type": "string", "description": "Optional UID of the driver linked for passenger mode." },
+        "linkedDriverId": { "type": "string", "description": "Optional UID of the active accepted driver friend." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "displayName", "phone", "role", "createdAt", "updatedAt"]
     },
+    "AuthorizedDriver": {
+      "title": "AuthorizedDriver",
+      "description": "Whitelist of emails and phone numbers authorized by sb4fun88@gmail.com to operate as drivers.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase Google email of the approved driver." },
+        "phone": { "type": "string", "description": "Driver WhatsApp phone number registered by admin." },
+        "addedByEmail": { "type": "string", "description": "Admin email who authorized this driver." },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "phone", "addedByEmail", "isActive", "createdAt", "updatedAt"]
+    },
     "Driver": {
       "title": "Driver",
-      "description": "Independent driver profile with unique invite code for their exclusive client app experience.",
+      "description": "Authorized driver profile with unique invite code/QR and location for nearby discovery.",
       "type": "object",
       "properties": {
         "driverId": { "type": "string", "description": "Firebase Auth UID of the driver." },
+        "email": { "type": "string", "description": "Driver email address." },
         "name": { "type": "string", "description": "Driver full name." },
         "phone": { "type": "string", "description": "Driver WhatsApp number with DDD." },
         "vehicleModel": { "type": "string", "description": "Vehicle model name." },
         "vehicleColor": { "type": "string", "description": "Vehicle color." },
         "plate": { "type": "string", "description": "Vehicle license plate." },
-        "inviteCode": { "type": "string", "description": "Unique uppercase code shared with passengers to bind to this driver." },
+        "inviteCode": { "type": "string", "description": "Unique uppercase code shared via QR or text." },
         "isActive": { "type": "boolean", "description": "Whether the driver accepts rides." },
         "rating": { "type": "number", "description": "Driver rating out of 5." },
+        "lat": { "type": "number", "description": "Last known latitude." },
+        "lon": { "type": "number", "description": "Last known longitude." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["driverId", "name", "phone", "vehicleModel", "vehicleColor", "plate", "inviteCode", "isActive", "rating", "createdAt", "updatedAt"]
     },
-    "Ride": {
-      "title": "Ride",
-      "description": "Real-time ride request from a passenger to a specific driver.",
+    "DriverFriendship": {
+      "title": "DriverFriendship",
+      "description": "Friend request/connection between a passenger and an authorized driver requiring driver acceptance.",
       "type": "object",
       "properties": {
-        "passengerId": { "type": "string", "description": "Firebase Auth UID of the passenger." },
-        "passengerName": { "type": "string", "description": "Passenger display name." },
-        "passengerPhone": { "type": "string", "description": "Passenger phone number." },
-        "driverId": { "type": "string", "description": "Firebase Auth UID of the assigned driver." },
-        "driverName": { "type": "string", "description": "Snapshot name of the assigned driver." },
-        "vehicleLabel": { "type": "string", "description": "Vehicle model and plate snapshot." },
-        "originName": { "type": "string", "description": "Pickup location name or reverse-geocoded address." },
-        "originLat": { "type": "number" },
-        "originLon": { "type": "number" },
-        "destinationName": { "type": "string", "description": "Destination short name." },
-        "destinationAddress": { "type": "string", "description": "Destination full address." },
-        "destLat": { "type": "number" },
-        "destLon": { "type": "number" },
-        "priceBrl": { "type": "number", "description": "Fare estimate in BRL." },
-        "paymentMethod": { "type": "string" },
-        "status": {
-          "type": "string",
-          "enum": ["pending", "accepted", "arriving", "in_progress", "completed", "cancelled"],
-          "description": "Current ride lifecycle state."
-        },
-        "rating": { "type": "number", "description": "Star rating submitted by passenger (0 if not yet rated)." },
-        "tipBrl": { "type": "number", "description": "Optional tip in BRL." },
+        "friendshipId": { "type": "string", "description": "Deterministic ID formatted as driverId_passengerId." },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "driverPhone": { "type": "string" },
+        "driverVehicle": { "type": "string" },
+        "driverInviteCode": { "type": "string" },
+        "passengerId": { "type": "string" },
+        "passengerName": { "type": "string" },
+        "passengerEmail": { "type": "string" },
+        "addedVia": { "type": "string", "enum": ["qrcode", "code", "nearby"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "passengerId",
-        "passengerName",
-        "passengerPhone",
-        "driverId",
-        "driverName",
-        "vehicleLabel",
-        "originName",
-        "originLat",
-        "originLon",
-        "destinationName",
-        "destinationAddress",
-        "destLat",
-        "destLon",
-        "priceBrl",
-        "paymentMethod",
-        "status",
-        "rating",
-        "tipBrl",
-        "createdAt",
-        "updatedAt"
+        "friendshipId", "driverId", "driverName", "driverPhone", "driverVehicle",
+        "driverInviteCode", "passengerId", "passengerName", "passengerEmail",
+        "addedVia", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "Ride": {
+      "title": "Ride",
+      "description": "Real-time ride request from a passenger to an accepted driver friend.",
+      "type": "object",
+      "properties": {
+        "passengerId": { "type": "string" },
+        "passengerName": { "type": "string" },
+        "passengerPhone": { "type": "string" },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "vehicleLabel": { "type": "string" },
+        "originName": { "type": "string" },
+        "originLat": { "type": "number" },
+        "originLon": { "type": "number" },
+        "destinationName": { "type": "string" },
+        "destinationAddress": { "type": "string" },
+        "destLat": { "type": "number" },
+        "destLon": { "type": "number" },
+        "priceBrl": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "seatOption": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "arriving", "in_progress", "completed", "cancelled"]
+        },
+        "rating": { "type": "number" },
+        "tipBrl": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "passengerId", "passengerName", "passengerPhone",
+        "driverId", "driverName", "vehicleLabel",
+        "originName", "originLat", "originLon",
+        "destinationName", "destinationAddress", "destLat", "destLon",
+        "priceBrl", "paymentMethod", "status", "rating", "tipBrl",
+        "createdAt", "updatedAt"
       ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user profile and role/linked-driver preference."
+      "description": "Private user profile and active client/driver preference."
+    },
+    "/authorized_drivers/{emailDoc}": {
+      "schema": { "$ref": "#/entities/AuthorizedDriver" },
+      "description": "Admin-managed whitelist of approved driver emails and phone numbers."
     },
     "/drivers/{driverId}": {
       "schema": { "$ref": "#/entities/Driver" },
-      "description": "Driver profile directory keyed by driver Auth UID, queried by inviteCode for passenger binding."
+      "description": "Authorized driver directory keyed by driver Auth UID."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/DriverFriendship" },
+      "description": "Passenger-to-driver friend connections requiring driver acceptance."
     },
     "/rides/{rideId}": {
       "schema": { "$ref": "#/entities/Ride" },
-      "description": "Live client-driver ride requests and status updates."
+      "description": "Live client-driver ride requests allowed only between accepted driver friends."
     }
   }
 }

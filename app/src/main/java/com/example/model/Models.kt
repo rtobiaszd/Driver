@@ -14,6 +14,11 @@ enum class MainTab {
   Account,
 }
 
+enum class DriverTab {
+  MapHome,
+  Settings,
+}
+
 enum class RidePhase {
   None,
   WhereTo,
@@ -136,6 +141,7 @@ sealed interface ActiveSheetModal {
   data object None : ActiveSheetModal
   data object PickupTime : ActiveSheetModal
   data object RiderTarget : ActiveSheetModal
+  data object SeatOption : ActiveSheetModal
   data object PaymentMethod : ActiveSheetModal
   data object DriverChat : ActiveSheetModal
   data object DriverCall : ActiveSheetModal
@@ -147,6 +153,7 @@ sealed interface ActiveSheetModal {
   data class SavedPlaceDetail(val label: String, val place: Place) : ActiveSheetModal
   data object AddDriver : ActiveSheetModal
   data object AddRide : ActiveSheetModal
+  data object ManageFriends : ActiveSheetModal
 }
 
 data class WhatsAppRideRequest(

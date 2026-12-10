@@ -62,12 +62,14 @@ fun AccountScreen(
   onSignOutClick: () -> Unit = {},
 ) {
   val activeDriver = uiState.selectedProduct.driver
-  val rows =
-    listOf(
-      AccountRowItem("Motorista Vinculado", "${activeDriver.name} (${activeDriver.vehicleModel} · ${activeDriver.plate})", Icons.Filled.DirectionsCar),
-      AccountRowItem("Alterar Modo / Motorista", "Escolher outro código de motorista ou abrir painel de motorista", Icons.Filled.Settings),
-      AccountRowItem("Sair da Conta Google", "Encerrar sessão atual no aparelho", Icons.Filled.Logout),
-    )
+  val rows = buildList {
+    add(AccountRowItem("Motorista Amigo Ativo", "${activeDriver.name} (${activeDriver.vehicleModel} · ${activeDriver.plate})", Icons.Filled.DirectionsCar))
+    add(AccountRowItem("Motoristas Amigos / QR Code", "Trocar motorista amigo ou escanear QR Code", Icons.Filled.Settings))
+    if (uiState.isAuthorizedDriver) {
+      add(AccountRowItem("Painel do Motorista", "Abrir mapa do motorista, aprovar amigos e configurações", Icons.Filled.DirectionsCar))
+    }
+    add(AccountRowItem("Sair da Conta Google", "Encerrar sessão atual no aparelho", Icons.Filled.Logout))
+  }
 
   LazyColumn(
     modifier = Modifier.fillMaxSize().background(UberColors.White).padding(contentPadding),
@@ -150,7 +152,8 @@ fun AccountScreen(
             .clip(RoundedCornerShape(12.dp))
             .clickable {
               when (row.title) {
-                "Alterar Modo / Motorista" -> viewModel.openRoleSelection()
+                "Motoristas Amigos / QR Code" -> viewModel.openModal(ActiveSheetModal.ManageFriends)
+                "Painel do Motorista" -> viewModel.chooseDriverMode()
                 "Sair da Conta Google" -> onSignOutClick()
                 else -> viewModel.openModal(ActiveSheetModal.AccountRowDetail(row.title, row.detail))
               }
