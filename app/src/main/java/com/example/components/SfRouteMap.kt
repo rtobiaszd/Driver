@@ -151,29 +151,16 @@ fun SfRouteMap(
     )
 
   val pickupRef = tripRoute.firstOrNull() ?: Routes.doloresPickup
-  val dynamicApproach = remember(pickupRef) {
-    listOf(
-      LatLng(pickupRef.lat - 0.0045, pickupRef.lon - 0.0030),
-      LatLng(pickupRef.lat - 0.0020, pickupRef.lon - 0.0015),
-      pickupRef,
-    )
-  }
 
   // Determine which points to frame above the bottom sheet
   val framedPoints =
     remember(phase, tripRoute, pickupRef) {
       when (phase) {
-        RidePhase.ConfirmPickup ->
+        RidePhase.ConfirmPickup, RidePhase.FindingRide, RidePhase.DriverArriving ->
           listOf(
-            LatLng(pickupRef.lat - 0.0030, pickupRef.lon - 0.0030),
-            LatLng(pickupRef.lat + 0.0030, pickupRef.lon + 0.0030),
+            LatLng(pickupRef.lat - 0.0035, pickupRef.lon - 0.0035),
+            LatLng(pickupRef.lat + 0.0035, pickupRef.lon + 0.0035),
           )
-        RidePhase.FindingRide ->
-          listOf(
-            LatLng(pickupRef.lat - 0.0045, pickupRef.lon - 0.0045),
-            LatLng(pickupRef.lat + 0.0045, pickupRef.lon + 0.0045),
-          )
-        RidePhase.DriverArriving -> dynamicApproach
         else -> tripRoute
       }
     }
@@ -184,8 +171,6 @@ fun SfRouteMap(
   var smoothedHeading by remember(phase) { mutableFloatStateOf(0f) }
   val targetHeading =
     when (phase) {
-      RidePhase.DriverArriving ->
-        Routes.headingAtProgress(dynamicApproach, approachProgress)
       RidePhase.OnTrip -> Routes.headingAtProgress(tripRoute, tripProgress)
       else -> 0f
     }
@@ -292,36 +277,21 @@ fun SfRouteMap(
           color = UberColors.Black,
           style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
-      } else if (phase == RidePhase.DriverArriving) {
-        val rem = Routes.remainingSegment(dynamicApproach, approachProgress)
-        if (rem.size >= 2) {
-          val remPath =
-            Path().apply {
-              rem.forEachIndexed { idx, pt ->
-                val p = project(pt, bounds, frameTopLeft, frameAreaSize)
-                if (idx == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
-              }
-            }
-          drawPath(
-            path = remPath,
-            color = UberColors.Black,
-            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-          )
-        }
       }
 
-      // 5. Pulsing ring around pickup during FindingRide
-      if (phase == RidePhase.FindingRide) {
-        val maxR = 76.dp.toPx()
+      // 5. Pulsing ring around pickup during FindingRide and DriverArriving
+      if (phase == RidePhase.FindingRide || phase == RidePhase.DriverArriving) {
+        val maxR = 72.dp.toPx()
         val r = 14.dp.toPx() + maxR * pulseFraction
-        val alpha = (1f - pulseFraction) * 0.30f
+        val alpha = (1f - pulseFraction) * 0.28f
+        val ringColor = if (phase == RidePhase.DriverArriving) UberColors.EcoGreen else UberColors.UberBlue
         drawCircle(
-          color = UberColors.UberBlue.copy(alpha = alpha),
+          color = ringColor.copy(alpha = alpha),
           radius = r,
           center = pickupPx,
         )
         drawCircle(
-          color = UberColors.UberBlue.copy(alpha = alpha * 1.3f),
+          color = ringColor.copy(alpha = alpha * 1.3f),
           radius = r,
           center = pickupPx,
           style = Stroke(width = 2.dp.toPx()),
@@ -347,17 +317,8 @@ fun SfRouteMap(
         }
       }
 
-      // 7. Live moving vehicle on DriverArriving and OnTrip
-      if (phase == RidePhase.DriverArriving) {
-        val carCoord = Routes.pointAtProgress(dynamicApproach, approachProgress)
-        val carPx = project(carCoord, bounds, frameTopLeft, frameAreaSize)
-        drawTopDownMapCar(
-          center = carPx,
-          headingDeg = smoothedHeading,
-          style = mapCarStyle,
-          scale = 1f,
-        )
-      } else if (phase == RidePhase.OnTrip) {
+      // 7. Live moving vehicle on OnTrip
+      if (phase == RidePhase.OnTrip) {
         val carCoord = Routes.pointAtProgress(tripRoute, tripProgress)
         val carPx = project(carCoord, bounds, frameTopLeft, frameAreaSize)
         drawTopDownMapCar(
@@ -439,7 +400,7 @@ fun SfRouteMap(
     } else if (phase == RidePhase.DriverArriving) {
       MapPinChip(
         label = Brand.Copy.DOLORES_PICKUP_LABEL,
-        etaText = if (driverEtaMinutes <= 0) "Here" else "${driverEtaMinutes}m",
+        etaText = if (driverEtaMinutes <= 0) "No local" else "~${driverEtaMinutes} min",
         modifier =
           Modifier.offset {
             IntOffset(
