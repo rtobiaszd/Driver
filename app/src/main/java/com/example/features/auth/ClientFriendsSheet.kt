@@ -4,10 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.components.QrCodeScannerDialog
 import com.example.data.Routes
@@ -124,27 +127,31 @@ fun ManageDriverFriendsSheet(
       OutlinedButton(
         onClick = { viewModel.validateDriverCodeOrQr(codeInput, fromQr = false) },
         shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.height(52.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.heightIn(min = 52.dp),
       ) {
-        Text("Validar", color = UberColors.Black)
+        Text("Validar", color = UberColors.Black, maxLines = 1)
       }
     }
 
     val validated = uiState.validatedDriverForCode
     if (validated != null) {
+      val validatedRateStr = String.format(Locale("pt", "BR"), "%.2f", validated.pricePerKm)
       Spacer(Modifier.height(10.dp))
       Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(modifier = Modifier.weight(1f)) {
             Text(validated.name, style = MaterialTheme.typography.titleMedium)
-            Text("${validated.vehicleModel} · ${validated.plate}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+            Text("${validated.vehicleModel} · ${validated.plate} · R$ $validatedRateStr/km", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
           }
+          Spacer(Modifier.width(8.dp))
           Button(
             onClick = { viewModel.sendFriendRequest(validated, addedVia = uiState.validatedAddedVia) },
             colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
-            modifier = Modifier.height(48.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
           ) {
-            Text("Solicitar")
+            Text("Solicitar", maxLines = 1)
           }
         }
       }
@@ -158,6 +165,10 @@ fun ManageDriverFriendsSheet(
       Spacer(Modifier.height(8.dp))
       Text(uiState.driverJoinError, style = MaterialTheme.typography.bodySmall, color = UberColors.ErrorRed)
     }
+    if (uiState.firebaseSyncError != null) {
+      Spacer(Modifier.height(8.dp))
+      Text(uiState.firebaseSyncError, style = MaterialTheme.typography.bodySmall, color = UberColors.ErrorRed)
+    }
 
     val unaddedNearby = uiState.availableDrivers.filter { drv ->
       uiState.passengerFriendships.none { it.driverId == drv.driverId && it.status == "accepted" }
@@ -169,20 +180,23 @@ fun ManageDriverFriendsSheet(
       unaddedNearby.forEach { drv ->
         val distKm = Routes.distanceKm(uiState.userCurrentCoordinate, LatLng(drv.lat, drv.lon))
         val distStr = String.format(Locale("pt", "BR"), "%.1f km", distKm)
+        val rateStr = String.format(Locale("pt", "BR"), "%.2f", drv.pricePerKm)
         Row(
           modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Column(modifier = Modifier.weight(1f)) {
-            Text("${drv.name} ($distStr)", style = MaterialTheme.typography.bodyMedium, color = UberColors.Black)
-            Text("${drv.vehicleModel} · ${drv.plate}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+            Text("${drv.name} ($distStr)", style = MaterialTheme.typography.bodyMedium, color = UberColors.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${drv.vehicleModel} · ${drv.plate} · R$ $rateStr/km", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
           }
+          Spacer(Modifier.width(8.dp))
           OutlinedButton(
             onClick = { viewModel.sendFriendRequest(drv, addedVia = "nearby") },
-            modifier = Modifier.height(48.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
           ) {
-            Text("Adicionar")
+            Text("Adicionar", maxLines = 1)
           }
         }
       }

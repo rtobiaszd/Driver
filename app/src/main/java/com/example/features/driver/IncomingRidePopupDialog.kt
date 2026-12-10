@@ -68,8 +68,13 @@ fun IncomingRidePopupDialog(
   val seatText = ride.seatOption.ifBlank { "1 lugar" }
 
   Dialog(
-    onDismissRequest = onDecline,
-    properties = DialogProperties(usePlatformDefaultWidth = false),
+    onDismissRequest = {},
+    properties =
+      DialogProperties(
+        dismissOnBackPress = false,
+        dismissOnClickOutside = false,
+        usePlatformDefaultWidth = false,
+      ),
   ) {
     Surface(
       color = UberColors.White,

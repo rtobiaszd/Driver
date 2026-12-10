@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.components.ProductCarImage
@@ -231,6 +232,7 @@ fun ChooseRideSheet(
               style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
               color = UberColors.Black,
               maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
             )
             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(16.dp))
@@ -271,12 +273,14 @@ fun ChooseRideSheet(
         },
         colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
         shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("choose_ride_confirm_button"),
       ) {
         Text(
           text = "${Brand.Copy.CHOOSE_PREFIX}${uiState.selectedProduct.name} · ${uiState.selectedProduct.priceFormatted}",
           style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
           maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }

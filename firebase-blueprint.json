@@ -44,6 +44,8 @@
         "inviteCode": { "type": "string", "description": "Unique uppercase code shared via QR or text." },
         "isActive": { "type": "boolean", "description": "Whether the driver accepts rides." },
         "rating": { "type": "number", "description": "Driver rating out of 5." },
+        "pricePerKm": { "type": "number", "description": "Driver rate in BRL per kilometer." },
+        "apkDownloadUrl": { "type": "string", "description": "Optional public download URL for the APK." },
         "lat": { "type": "number", "description": "Last known latitude." },
         "lon": { "type": "number", "description": "Last known longitude." },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -114,6 +116,22 @@
         "priceBrl", "paymentMethod", "status", "rating", "tipBrl",
         "createdAt", "updatedAt"
       ]
+    },
+    "AppRelease": {
+      "title": "AppRelease",
+      "description": "Latest app build metadata and Git repository reference for automatic updates.",
+      "type": "object",
+      "properties": {
+        "versionCode": { "type": "number" },
+        "versionName": { "type": "string" },
+        "apkUrl": { "type": "string" },
+        "gitRepo": { "type": "string" },
+        "releaseNotes": { "type": "string" },
+        "autoUpdateEnabled": { "type": "boolean" },
+        "updatedByEmail": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionCode", "versionName", "autoUpdateEnabled", "updatedAt"]
     }
   },
   "firestore": {
@@ -136,6 +154,10 @@
     "/rides/{rideId}": {
       "schema": { "$ref": "#/entities/Ride" },
       "description": "Live client-driver ride requests allowed only between accepted driver friends."
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/AppRelease" },
+      "description": "Latest app release config for automatic OTA/Git update notifications."
     }
   }
 }

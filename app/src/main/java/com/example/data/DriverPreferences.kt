@@ -14,6 +14,8 @@ object DriverPreferences {
   private const val KEY_VEHICLE = "driver_vehicle"
   private const val KEY_COLOR = "driver_color"
   private const val KEY_PLATE = "driver_plate"
+  private const val KEY_PRICE_PER_KM = "driver_price_per_km"
+  private const val KEY_APK_DOWNLOAD_URL = "driver_apk_download_url"
 
   fun getPrefs(context: Context): SharedPreferences {
     return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -68,6 +70,15 @@ object DriverPreferences {
     return getPrefs(context).getString(KEY_PLATE, "---") ?: "---"
   }
 
+  fun getDriverPricePerKm(context: Context): Double {
+    val raw = getPrefs(context).getFloat(KEY_PRICE_PER_KM, 2.80f).toDouble()
+    return raw.coerceIn(0.5, 50.0)
+  }
+
+  fun getApkDownloadUrl(context: Context): String {
+    return getPrefs(context).getString(KEY_APK_DOWNLOAD_URL, "") ?: ""
+  }
+
   fun saveDriver(
     context: Context,
     name: String,
@@ -75,14 +86,19 @@ object DriverPreferences {
     vehicle: String,
     plate: String,
     color: String = "Branco",
+    pricePerKm: Double = 2.80,
+    apkDownloadUrl: String = getApkDownloadUrl(context),
   ) {
     val cleanPhone = phone.filter { it.isDigit() }
+    val safeRate = pricePerKm.coerceIn(0.5, 50.0).toFloat()
     getPrefs(context).edit()
       .putString(KEY_NAME, name.trim())
       .putString(KEY_PHONE, cleanPhone)
       .putString(KEY_VEHICLE, vehicle.trim())
       .putString(KEY_COLOR, color.trim().ifBlank { "Branco" })
       .putString(KEY_PLATE, plate.trim().uppercase())
+      .putFloat(KEY_PRICE_PER_KM, safeRate)
+      .putString(KEY_APK_DOWNLOAD_URL, apkDownloadUrl.trim())
       .apply()
   }
 
@@ -96,6 +112,7 @@ object DriverPreferences {
       plate = getDriverPlate(context),
       isTopRated = true,
       usesMarcusPhoto = false,
+      pricePerKm = getDriverPricePerKm(context),
     )
   }
 }

@@ -8,12 +8,19 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -24,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
 import com.example.viewmodel.UberViewModel
@@ -79,11 +85,14 @@ fun FindingRideSheet(uiState: UberUiState, viewModel: UberViewModel) {
       }
       Spacer(Modifier.height(18.dp))
       OutlinedButton(
-        onClick = { viewModel.goBackFromRideStep() },
+        onClick = { viewModel.cancelRideAsPassenger() },
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("cancel_finding_button"),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("cancel_finding_button"),
       ) {
-        Text(Brand.Copy.CANCEL_REQUEST, style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
+        Icon(Icons.Filled.Close, contentDescription = null, tint = UberColors.ErrorRed, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Cancelar Corrida", style = MaterialTheme.typography.titleMedium, color = UberColors.ErrorRed, maxLines = 1)
       }
     }
   }

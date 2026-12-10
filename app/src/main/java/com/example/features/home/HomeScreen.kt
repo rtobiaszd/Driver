@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Inventory2
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +77,8 @@ fun HomeScreen(
       UberWordmark(onLongPressReset = { viewModel.resetToLaunch() })
       Spacer(Modifier.height(10.dp))
 
+      val activeRateStr = String.format(java.util.Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)
+
       // Active Driver Friend Banner
       Surface(
         color = UberColors.SelectedRow,
@@ -99,7 +103,7 @@ fun HomeScreen(
               color = UberColors.Black,
             )
             Text(
-              text = "${activeDriver.vehicleModel} · ${activeDriver.plate}",
+              text = "${activeDriver.vehicleModel} · ${activeDriver.plate} · R$ $activeRateStr/km",
               style = MaterialTheme.typography.bodySmall,
               color = UberColors.SecondaryText,
             )
@@ -112,15 +116,34 @@ fun HomeScreen(
         }
       }
 
-      if (uiState.rideStatusNotice != null) {
+      val bannerMsg = uiState.firebaseSyncError ?: uiState.rideStatusNotice
+      val isErrBanner = uiState.firebaseSyncError != null
+      if (bannerMsg != null) {
         Spacer(Modifier.height(10.dp))
-        Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-          Text(
-            text = uiState.rideStatusNotice,
-            style = MaterialTheme.typography.bodySmall,
-            color = UberColors.Black,
-            modifier = Modifier.padding(12.dp),
-          )
+        Surface(
+          color = if (isErrBanner) UberColors.ErrorRed.copy(alpha = 0.12f) else UberColors.SelectedRow,
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = bannerMsg,
+              style = MaterialTheme.typography.bodySmall,
+              color = if (isErrBanner) UberColors.ErrorRed else UberColors.Black,
+              modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { viewModel.clearFirebaseError() }, modifier = Modifier.size(32.dp)) {
+              Icon(
+                Icons.Filled.Close,
+                contentDescription = "Fechar aviso",
+                tint = if (isErrBanner) UberColors.ErrorRed else UberColors.SecondaryText,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+          }
         }
       }
 
@@ -363,7 +386,7 @@ fun HomeScreen(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-              text = "${activeDriver.vehicleModel} · Placa ${activeDriver.plate} · Sem taxas extras",
+              text = "${activeDriver.vehicleModel} · Placa ${activeDriver.plate} · R$ ${String.format(java.util.Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)}/km",
               style = MaterialTheme.typography.bodyMedium,
               color = UberColors.White.copy(alpha = 0.82f),
             )

@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -19,11 +21,29 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.firebase.FirestoreRide
+import com.example.service.RideActionReceiver
 import java.util.Locale
 
 object RideAlertNotifier {
-  private const val CHANNEL_ID = "ubertinho_incoming_rides_v1"
-  private const val NOTIFICATION_ID = 4091
+  const val CHANNEL_ID = "ubertinho_incoming_rides_v2"
+  const val ONLINE_SERVICE_CHANNEL_ID = "ubertinho_driver_online_status_v1"
+  const val NOTIFICATION_ID = 4091
+  const val ONLINE_SERVICE_NOTIFICATION_ID = 4092
+  const val EXTRA_INCOMING_RIDE_ID = "extra_incoming_ride_id"
+
+  @Volatile
+  var isAppForeground: Boolean = true
+
+  @Volatile
+  var isAlertActive: Boolean = false
+    private set
+
+  @Volatile
+  var activeAlertRideId: String? = null
+    private set
+
+  @Volatile
+  private var activeMediaPlayer: MediaPlayer? = null
 
   @Volatile
   private var activeRingtone: Ringtone? = null
@@ -31,52 +51,150 @@ object RideAlertNotifier {
   fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-      if (manager.getNotificationChannel(CHANNEL_ID) != null) return
 
-      val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-      val audioAttrs = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
+      if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+          ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+          ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val audioAttrs = AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ALARM)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          .build()
 
-      val channel = NotificationChannel(
-        CHANNEL_ID,
-        "Novas Corridas",
-        NotificationManager.IMPORTANCE_HIGH,
-      ).apply {
-        description = "Alertas sonoros, vibração e notificações de novos chamados"
-        enableVibration(true)
-        vibrationPattern = longArrayOf(0L, 450L, 220L, 450L, 220L, 450L)
-        setSound(soundUri, audioAttrs)
+        val channel = NotificationChannel(
+          CHANNEL_ID,
+          "Chamados de Corrida (Alerta Contínuo)",
+          NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+          description = "Toca som e vibração continuamente até o motorista aceitar ou recusar"
+          enableVibration(true)
+          vibrationPattern = longArrayOf(0L, 700L, 450L, 700L)
+          lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+          setSound(soundUri, audioAttrs)
+        }
+        manager.createNotificationChannel(channel)
       }
-      manager.createNotificationChannel(channel)
+
+      if (manager.getNotificationChannel(ONLINE_SERVICE_CHANNEL_ID) == null) {
+        val serviceChannel = NotificationChannel(
+          ONLINE_SERVICE_CHANNEL_ID,
+          "Motorista Online",
+          NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+          description = "Mantém o recebimento de chamados ativo em segundo plano"
+          setSound(null, null)
+          enableVibration(false)
+        }
+        manager.createNotificationChannel(serviceChannel)
+      }
+    }
+  }
+
+  fun buildOnlineServiceNotification(context: Context): Notification {
+    ensureChannel(context)
+    val openAppIntent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    val pendingOpen = PendingIntent.getActivity(
+      context,
+      ONLINE_SERVICE_NOTIFICATION_ID,
+      openAppIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    return NotificationCompat.Builder(context, ONLINE_SERVICE_CHANNEL_ID)
+      .setSmallIcon(R.drawable.ic_car_notification)
+      .setContentTitle("Ubertinho Motorista · Online")
+      .setContentText("Aguardando novos chamados mesmo em segundo plano")
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setContentIntent(pendingOpen)
+      .build()
+  }
+
+  fun startContinuousRideAlert(context: Context, ride: FirestoreRide, inForeground: Boolean = isAppForeground) {
+    val alreadyAlertingSame = isAlertActive && activeAlertRideId == ride.id
+    activeAlertRideId = ride.id
+    isAlertActive = true
+
+    if (!alreadyAlertingSame) {
+      ensureChannel(context)
+      startLoopingAlarmSound(context)
+      startLoopingVibration(context)
+    }
+
+    if (!inForeground) {
+      postIncomingRideFullScreenNotification(context, ride)
+      bringAppToForegroundIfPermitted(context, ride.id)
     }
   }
 
   fun playForegroundAlertSound(context: Context) {
-    playAlertTone(context, isRingtone = true)
-    vibratePattern(context, longArrayOf(0L, 220L, 120L, 220L))
+    startLoopingAlarmSound(context)
+    startLoopingVibration(context)
+    isAlertActive = true
   }
 
   fun notifyBackgroundIncomingRide(context: Context, ride: FirestoreRide) {
-    ensureChannel(context)
-    playAlertTone(context, isRingtone = true)
-    vibratePattern(context, longArrayOf(0L, 500L, 200L, 500L, 200L, 500L))
+    startContinuousRideAlert(context, ride, inForeground = false)
+  }
 
+  private fun bringAppToForegroundIfPermitted(context: Context, rideId: String) {
+    try {
+      val launchIntent = Intent(context, MainActivity::class.java).apply {
+        flags =
+          Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+        putExtra(EXTRA_INCOMING_RIDE_ID, rideId)
+      }
+      context.startActivity(launchIntent)
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun postIncomingRideFullScreenNotification(context: Context, ride: FirestoreRide) {
     val hasPermission =
       Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     if (!hasPermission) return
 
     try {
-      val intent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      val fullScreenIntent = Intent(context, MainActivity::class.java).apply {
+        flags =
+          Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+        putExtra(EXTRA_INCOMING_RIDE_ID, ride.id)
       }
-      val pendingIntent = PendingIntent.getActivity(
+      val fullScreenPendingIntent = PendingIntent.getActivity(
         context,
         NOTIFICATION_ID,
-        intent,
+        fullScreenIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+
+      val acceptIntent = Intent(context, RideActionReceiver::class.java).apply {
+        action = RideActionReceiver.ACTION_ACCEPT_RIDE
+        putExtra(RideActionReceiver.EXTRA_RIDE_ID, ride.id)
+      }
+      val acceptPending = PendingIntent.getBroadcast(
+        context,
+        NOTIFICATION_ID + 1,
+        acceptIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+
+      val declineIntent = Intent(context, RideActionReceiver::class.java).apply {
+        action = RideActionReceiver.ACTION_DECLINE_RIDE
+        putExtra(RideActionReceiver.EXTRA_RIDE_ID, ride.id)
+      }
+      val declinePending = PendingIntent.getBroadcast(
+        context,
+        NOTIFICATION_ID + 2,
+        declineIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
@@ -86,16 +204,22 @@ object RideAlertNotifier {
 
       val notification = NotificationCompat.Builder(context, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_car_notification)
-        .setContentTitle("Nova corrida de ${ride.passengerName}!")
+        .setContentTitle("NOVA CORRIDA: ${ride.passengerName} ($priceStr)")
         .setContentText(summary)
         .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setPriority(NotificationCompat.PRIORITY_MAX)
         .setCategory(NotificationCompat.CATEGORY_CALL)
-        .setDefaults(NotificationCompat.DEFAULT_ALL)
-        .setVibrate(longArrayOf(0L, 500L, 200L, 500L, 200L, 500L))
-        .setAutoCancel(true)
-        .setContentIntent(pendingIntent)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setOngoing(true)
+        .setAutoCancel(false)
+        .setVibrate(longArrayOf(0L, 700L, 450L, 700L))
+        .setContentIntent(fullScreenPendingIntent)
+        .setFullScreenIntent(fullScreenPendingIntent, true)
+        .addAction(0, "Aceitar", acceptPending)
+        .addAction(0, "Recusar", declinePending)
         .build()
+
+      notification.flags = notification.flags or Notification.FLAG_INSISTENT or Notification.FLAG_NO_CLEAR
 
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
       manager?.notify(NOTIFICATION_ID, notification)
@@ -104,6 +228,18 @@ object RideAlertNotifier {
   }
 
   fun stopAlert(context: Context) {
+    isAlertActive = false
+    activeAlertRideId = null
+    try {
+      activeMediaPlayer?.apply {
+        if (isPlaying) stop()
+        reset()
+        release()
+      }
+    } catch (_: Exception) {
+    } finally {
+      activeMediaPlayer = null
+    }
     try {
       activeRingtone?.stop()
     } catch (_: Exception) {
@@ -122,33 +258,69 @@ object RideAlertNotifier {
     }
   }
 
-  private fun playAlertTone(context: Context, isRingtone: Boolean) {
+  private fun startLoopingAlarmSound(context: Context) {
     try {
+      activeMediaPlayer?.apply {
+        if (isPlaying) stop()
+        release()
+      }
+      activeMediaPlayer = null
       activeRingtone?.stop()
+      activeRingtone = null
+
       val uri =
-        (if (isRingtone) RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE) else null)
-          ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
           ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+          ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
           ?: return
+
+      val attrs = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+      try {
+        val player = MediaPlayer().apply {
+          setAudioAttributes(attrs)
+          setDataSource(context.applicationContext, uri)
+          isLooping = true
+          prepare()
+          start()
+        }
+        activeMediaPlayer = player
+        return
+      } catch (_: Exception) {
+      }
+
       val ringtone = RingtoneManager.getRingtone(context.applicationContext, uri) ?: return
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        ringtone.isLooping = false
+        ringtone.isLooping = true
       }
+      ringtone.audioAttributes = attrs
       ringtone.play()
       activeRingtone = ringtone
     } catch (_: Exception) {
     }
   }
 
-  private fun vibratePattern(context: Context, pattern: LongArray) {
+  private fun startLoopingVibration(context: Context) {
     try {
       val vibrator = resolveVibrator(context) ?: return
       if (!vibrator.hasVibrator()) return
+      val pattern = longArrayOf(0L, 650L, 350L)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        val effect = VibrationEffect.createWaveform(pattern, 0)
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(
+          effect,
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build(),
+        )
       } else {
         @Suppress("DEPRECATION")
-        vibrator.vibrate(pattern, -1)
+        vibrator.vibrate(pattern, 0)
       }
     } catch (_: Exception) {
     }

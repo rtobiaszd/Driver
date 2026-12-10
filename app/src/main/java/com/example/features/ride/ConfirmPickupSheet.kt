@@ -3,11 +3,15 @@ package com.example.features.ride
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -25,6 +29,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.theme.Brand
 import com.example.theme.UberColors
@@ -88,35 +93,48 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
       },
       colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
       shape = RoundedCornerShape(12.dp),
-      modifier = Modifier.fillMaxWidth().height(54.dp).testTag("confirm_pickup_button"),
+      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("confirm_pickup_button"),
     ) {
-      Text("Chamar ${driver.name} (${prod.priceFormatted})", style = MaterialTheme.typography.titleMedium)
+      Text("Chamar ${driver.name} (${prod.priceFormatted})", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
-    if (uiState.driverWhatsAppNumber.isNotBlank()) {
-      Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(10.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton(
-        onClick = {
-          val destName = dest?.name ?: "Matinhos"
-          val message =
-            "🚗 *Novo Pedido Ubertinho*\n\n" +
-              "👤 Passageiro: ${uiState.rider.name}\n" +
-              "💺 Lugar: ${uiState.seatOptionLabel}\n" +
-              "📍 Embarque: ${uiState.userCurrentLocationName}\n" +
-              "🏁 Destino: $destName\n" +
-              "💰 Valor: ${prod.priceFormatted}\n\n" +
-              "Chamado enviado pelo aplicativo!"
-          try {
-            val url = "https://api.whatsapp.com/send?phone=${uiState.driverWhatsAppNumber}&text=${URLEncoder.encode(message, "UTF-8")}"
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-          } catch (_: Exception) {
-          }
-          viewModel.confirmPickupAndFindDriver()
-        },
+        onClick = { viewModel.closeRideFlowToHome() },
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().height(46.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        modifier = Modifier.weight(0.8f).heightIn(min = 48.dp).testTag("cancel_confirm_pickup_button"),
       ) {
-        Text("Chamar e avisar no WhatsApp", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
+        Text("Cancelar", style = MaterialTheme.typography.labelLarge, color = UberColors.ErrorRed, maxLines = 1)
+      }
+
+      if (uiState.driverWhatsAppNumber.isNotBlank()) {
+        OutlinedButton(
+          onClick = {
+            val destName = dest?.name ?: "Matinhos"
+            val message =
+              "🚗 *Novo Pedido Ubertinho*\n\n" +
+                "👤 Passageiro: ${uiState.rider.name}\n" +
+                "💺 Lugar: ${uiState.seatOptionLabel}\n" +
+                "📍 Embarque: ${uiState.userCurrentLocationName}\n" +
+                "🏁 Destino: $destName\n" +
+                "💰 Valor: ${prod.priceFormatted}\n\n" +
+                "Chamado enviado pelo aplicativo!"
+            try {
+              val url = "https://api.whatsapp.com/send?phone=${uiState.driverWhatsAppNumber}&text=${URLEncoder.encode(message, "UTF-8")}"
+              context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+            }
+            viewModel.confirmPickupAndFindDriver()
+          },
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+          modifier = Modifier.weight(1.4f).heightIn(min = 48.dp),
+        ) {
+          Text("Chamar + WhatsApp", style = MaterialTheme.typography.labelLarge, color = UberColors.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
       }
     }
     Spacer(Modifier.height(6.dp))

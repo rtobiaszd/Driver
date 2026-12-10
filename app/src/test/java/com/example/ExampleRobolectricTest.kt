@@ -108,6 +108,93 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `custom pricePerKm calculates proportional fare and saves driver settings`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = UberViewModel(app, userEmail = "sb4fun88@gmail.com")
+    vm.chooseDriverMode()
+    vm.updateDriverProfile(
+      name = "Carlos",
+      phone = "5541999990001",
+      vehicle = "Onix",
+      plate = "ABC1D23",
+      color = "Prata",
+      pricePerKm = 5.0,
+      apkDownloadUrl = "https://example.com/app.apk",
+    )
+    assertEquals(5.0, vm.uiState.value.selectedProduct.driver.pricePerKm, 0.01)
+    assertEquals("https://example.com/app.apk", vm.uiState.value.apkDownloadUrl)
+
+    val cheap = Routes.estimateFareBrl(Routes.doloresPickup, com.example.model.LatLng(-25.8175, -48.5428), pricePerKm = 2.0)
+    val pricey = Routes.estimateFareBrl(Routes.doloresPickup, com.example.model.LatLng(-25.8175, -48.5428), pricePerKm = 6.0)
+    assertTrue(pricey > cheap)
+  }
+
+  @Test
+  fun `passenger can cancel active ride cleanly`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = UberViewModel(app)
+    val destination = vm.uiState.value.places.first()
+    vm.selectDestination(destination)
+    vm.proceedToConfirmPickup()
+    vm.startOnTrip()
+    assertEquals(RidePhase.OnTrip, vm.uiState.value.ridePhase)
+
+    vm.cancelRideAsPassenger()
+    assertEquals(RidePhase.None, vm.uiState.value.ridePhase)
+    assertEquals("Corrida cancelada.", vm.uiState.value.rideStatusNotice)
+  }
+
+  @Test
+  fun `app updater parses git slugs and detects newer builds accurately`() {
+    assertEquals("sb4fun88/ubertinho", com.example.data.AppUpdater.parseGitRepoSlug("https://github.com/sb4fun88/ubertinho"))
+    assertEquals("sb4fun88/ubertinho", com.example.data.AppUpdater.parseGitRepoSlug("sb4fun88/ubertinho"))
+    assertEquals(3, com.example.data.AppUpdater.extractBuildCodeFromTag("build-3"))
+
+    assertTrue(
+      com.example.data.AppUpdater.isRemoteVersionNewer(
+        localVersionCode = 1,
+        localVersionName = "1.0",
+        remoteVersionCode = 2,
+        remoteVersionName = "1.0",
+      ),
+    )
+    assertTrue(
+      com.example.data.AppUpdater.isRemoteVersionNewer(
+        localVersionCode = 1,
+        localVersionName = "1.0",
+        remoteVersionCode = 1,
+        remoteVersionName = "v1.1",
+      ),
+    )
+    assertFalse(
+      com.example.data.AppUpdater.isRemoteVersionNewer(
+        localVersionCode = 2,
+        localVersionName = "1.2",
+        remoteVersionCode = 2,
+        remoteVersionName = "1.2",
+      ),
+    )
+  }
+
+  @Test
+  fun `ride alert notifier stays active until stopped`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val fakeRide = com.example.firebase.FirestoreRide(
+      id = "ride_alert_1",
+      passengerName = "Maria",
+      originName = "Praia Brava",
+      destinationName = "Centro",
+      priceBrl = 18.0,
+    )
+    com.example.data.RideAlertNotifier.startContinuousRideAlert(context, fakeRide, inForeground = true)
+    assertTrue(com.example.data.RideAlertNotifier.isAlertActive)
+    assertEquals("ride_alert_1", com.example.data.RideAlertNotifier.activeAlertRideId)
+
+    com.example.data.RideAlertNotifier.stopAlert(context)
+    assertFalse(com.example.data.RideAlertNotifier.isAlertActive)
+  }
+
+  @Test
   fun `launch MainActivity without crash`() {
     val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
     org.junit.Assert.assertNotNull(controller.get())

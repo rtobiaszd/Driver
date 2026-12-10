@@ -14,10 +14,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,19 +29,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +58,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.components.DriverAvatar
@@ -69,6 +79,7 @@ fun DriverArrivingSheet(
   val context = LocalContext.current
   val product = uiState.selectedProduct
   val driver = product.driver
+  var showCancelDialog by remember { mutableStateOf(false) }
 
   val animTransition = rememberInfiniteTransition(label = "driver_approach_anim")
   val travelProgress by animTransition.animateFloat(
@@ -135,7 +146,6 @@ fun DriverArrivingSheet(
       }
     }
 
-    // Smooth visual arrival animation bar (no live GPS tracking needed)
     if (!uiState.driverArrived) {
       Spacer(Modifier.height(12.dp))
       Row(
@@ -175,7 +185,6 @@ fun DriverArrivingSheet(
     HorizontalDivider(color = UberColors.Divider)
     Spacer(Modifier.height(14.dp))
 
-    // Driver photo with rating badge + Car render + Plate + model
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -225,6 +234,7 @@ fun DriverArrivingSheet(
           style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
           color = UberColors.SecondaryText,
           maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
         if (driver.isTopRated) {
           Spacer(Modifier.height(4.dp))
@@ -243,7 +253,6 @@ fun DriverArrivingSheet(
 
     Spacer(Modifier.height(16.dp))
 
-    // Message button + WhatsApp shortcut button
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -270,6 +279,8 @@ fun DriverArrivingSheet(
             text = Brand.Copy.SEND_A_MESSAGE,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = UberColors.Black,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
@@ -303,16 +314,59 @@ fun DriverArrivingSheet(
       }
     }
 
-    if (uiState.driverArrived) {
-      Spacer(Modifier.height(12.dp))
-      Button(
-        onClick = { viewModel.startOnTrip() },
-        colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+    Spacer(Modifier.height(10.dp))
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      OutlinedButton(
+        onClick = { showCancelDialog = true },
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("start_trip_button"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("passenger_cancel_arriving_button"),
       ) {
-        Text(Brand.Copy.START_TRIP_ACTION, style = MaterialTheme.typography.titleMedium)
+        Icon(Icons.Filled.Close, contentDescription = null, tint = UberColors.ErrorRed, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("Cancelar Corrida", style = MaterialTheme.typography.labelLarge, color = UberColors.ErrorRed, maxLines = 1)
+      }
+
+      if (uiState.driverArrived && uiState.activeRideId == null) {
+        Button(
+          onClick = { viewModel.startOnTrip() },
+          colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("start_trip_button"),
+        ) {
+          Text(Brand.Copy.START_TRIP_ACTION, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
       }
     }
+  }
+
+  if (showCancelDialog) {
+    AlertDialog(
+      onDismissRequest = { showCancelDialog = false },
+      containerColor = UberColors.White,
+      title = { Text("Cancelar corrida?", color = UberColors.Black, fontWeight = FontWeight.Bold) },
+      text = { Text("O motorista ${driver.name} será avisado do cancelamento.", color = UberColors.SecondaryText) },
+      confirmButton = {
+        Button(
+          onClick = {
+            showCancelDialog = false
+            viewModel.cancelRideAsPassenger()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = UberColors.ErrorRed, contentColor = UberColors.White),
+          modifier = Modifier.testTag("confirm_passenger_cancel_arriving"),
+        ) {
+          Text("Sim, cancelar")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showCancelDialog = false }) {
+          Text("Voltar", color = UberColors.Black)
+        }
+      },
+    )
   }
 }

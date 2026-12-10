@@ -4,19 +4,24 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.components.extractCodeFromQrPayload
 import com.example.data.AppDataSource
+import com.example.data.AppUpdater
+import com.example.data.AvailableAppUpdate
 import com.example.data.DemoScript
 import com.example.data.DriverPreferences
 import com.example.data.FixtureDataSource
 import com.example.data.LocationService
 import com.example.data.RideAlertNotifier
 import com.example.data.Routes
+import com.example.firebase.FirestoreAppRelease
 import com.example.firebase.FirestoreAuthorizedDriver
 import com.example.firebase.FirestoreDriver
 import com.example.firebase.FirestoreFriendship
 import com.example.firebase.FirestoreRide
 import com.example.firebase.UberFirestoreRepository
+import com.example.service.DriverOnlineService
 import com.example.model.ActiveSheetModal
 import com.example.model.ChatMessage
 import com.example.model.ContactPerson
@@ -111,6 +116,15 @@ data class UberUiState(
   val activeRideStatus: String? = null,
   val rideStatusNotice: String? = null,
   val isSavingDriverProfile: Boolean = false,
+  val busyFriendshipIds: Set<String> = emptySet(),
+  val busyRideId: String? = null,
+  val apkDownloadUrl: String = "",
+  val appReleaseConfig: FirestoreAppRelease? = null,
+  val availableAppUpdate: AvailableAppUpdate? = null,
+  val isCheckingUpdate: Boolean = false,
+  val isSavingAppRelease: Boolean = false,
+  val updateStatusNotice: String? = null,
+  val autoUpdateTriggeredVersion: Int = 0,
   val firebaseSyncError: String? = null,
   val drivers: List<DriverInfo> = emptyList(),
   val driverWhatsAppNumber: String = "",
@@ -213,6 +227,7 @@ class UberViewModel @JvmOverloads constructor(
         pendingDeepLinkCode = initialDeepLinkCode,
         drivers = if (repository == null && DriverPreferences.hasConfiguredDriver(application)) listOf(savedDriver) else emptyList(),
         driverWhatsAppNumber = savedPhone,
+        apkDownloadUrl = DriverPreferences.getApkDownloadUrl(application),
         requiresAcceptedFriendGate = (repository != null),
       ),
     )
@@ -230,6 +245,7 @@ class UberViewModel @JvmOverloads constructor(
   private var driverFriendshipsJob: Job? = null
   private var driverRidesJob: Job? = null
   private var passengerRidesJob: Job? = null
+  private var appReleaseJob: Job? = null
 
   private var isAppInForeground: Boolean = true
   private val alertedPendingRideIds = mutableSetOf<String>()
@@ -269,6 +285,7 @@ class UberViewModel @JvmOverloads constructor(
         } else if (savedMode == "driver" && _uiState.value.userRole == UserRole.Client) {
           _uiState.update { it.copy(userRole = UserRole.DriverAdmin) }
         }
+        syncDriverOnlineService()
       }
     }
 
@@ -296,6 +313,7 @@ class UberViewModel @JvmOverloads constructor(
               userRole = nextRole,
             )
           }
+          syncDriverOnlineService()
         }
       }
     }
@@ -348,6 +366,8 @@ class UberViewModel @JvmOverloads constructor(
             vehicle = drv.vehicleModel,
             plate = drv.plate,
             color = drv.vehicleColor,
+            pricePerKm = drv.pricePerKm,
+            apkDownloadUrl = drv.apkDownloadUrl,
           )
           _uiState.update { state ->
             val info = drv.toDriverInfo()
@@ -355,9 +375,15 @@ class UberViewModel @JvmOverloads constructor(
             state.copy(
               myDriverProfile = drv,
               driverWhatsAppNumber = if (shouldApplyToProducts || state.driverWhatsAppNumber.isBlank()) drv.phone else state.driverWhatsAppNumber,
+              apkDownloadUrl = drv.apkDownloadUrl.ifBlank { state.apkDownloadUrl },
               drivers = if (shouldApplyToProducts) listOf(info) else state.drivers,
               products = if (shouldApplyToProducts) {
-                state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") }
+                state.products.map {
+                  it.copy(
+                    driver = info,
+                    blurb = "${info.vehicleModel} · R$ ${String.format(java.util.Locale("pt", "BR"), "%.2f", info.pricePerKm)}/km",
+                  )
+                }
               } else state.products,
             )
           }
@@ -369,22 +395,21 @@ class UberViewModel @JvmOverloads constructor(
     driverRidesJob = viewModelScope.launch {
       repo.observeRidesForDriver(uid).collect { rides ->
         val currentState = _uiState.value
-        val activePopupId = currentState.incomingRidePopup?.id
-        val popupStillPending = activePopupId == null || rides.any { it.id == activePopupId && it.status == "pending" }
-        if (!popupStillPending) {
-          RideAlertNotifier.stopAlert(getApplication())
-        }
-
         val pendingRides = rides.filter { it.status == "pending" }
-        val newlyArrivedPending = pendingRides.firstOrNull { !alertedPendingRideIds.contains(it.id) }
-        pendingRides.forEach { alertedPendingRideIds.add(it.id) }
+        val firstPending = pendingRides.firstOrNull()
+        val shouldAlert = firstPending != null &&
+          currentState.userRole == UserRole.DriverAdmin &&
+          currentState.isDriverOnline
 
-        if (newlyArrivedPending != null && currentState.userRole == UserRole.DriverAdmin && currentState.isDriverOnline) {
-          if (isAppInForeground) {
-            RideAlertNotifier.playForegroundAlertSound(getApplication())
-          } else {
-            RideAlertNotifier.notifyBackgroundIncomingRide(getApplication(), newlyArrivedPending)
-          }
+        if (shouldAlert && firstPending != null) {
+          alertedPendingRideIds.add(firstPending.id)
+          RideAlertNotifier.startContinuousRideAlert(
+            context = getApplication(),
+            ride = firstPending,
+            inForeground = isAppInForeground,
+          )
+        } else {
+          RideAlertNotifier.stopAlert(getApplication())
         }
 
         _uiState.update { state ->
@@ -394,9 +419,8 @@ class UberViewModel @JvmOverloads constructor(
             state.pastTrips
           }
           val nextPopup = when {
-            newlyArrivedPending != null && state.userRole == UserRole.DriverAdmin && state.isDriverOnline -> newlyArrivedPending
-            !popupStillPending -> null
-            else -> state.incomingRidePopup
+            shouldAlert && firstPending != null -> firstPending
+            else -> null
           }
           state.copy(
             liveDriverRides = rides,
@@ -434,7 +458,18 @@ class UberViewModel @JvmOverloads constructor(
       }
     }
 
+    appReleaseJob?.cancel()
+    appReleaseJob = viewModelScope.launch {
+      repo.observeAppReleaseConfig().collect { config ->
+        _uiState.update { it.copy(appReleaseConfig = config) }
+        if (config != null) {
+          checkForAppUpdate(manual = false)
+        }
+      }
+    }
+
     refreshAvailableDrivers()
+    syncDriverOnlineService()
 
     val deepLink = extractCodeFromQrPayload(initialDeepLinkCode)
     if (deepLink.isNotEmpty()) {
@@ -451,12 +486,22 @@ class UberViewModel @JvmOverloads constructor(
           DriverPreferences.saveLinkedDriver(getApplication(), drv.driverId, drv.inviteCode)
           val info = drv.toDriverInfo()
           _uiState.update { state ->
+            val dest = state.selectedDestination
+            val recalculatedBrl = if (dest != null && state.userRole == UserRole.Client) {
+              Routes.estimateFareBrl(state.userCurrentCoordinate, dest.coordinate, drv.pricePerKm)
+            } else null
             state.copy(
               linkedDriver = drv,
               driverWhatsAppNumber = if (state.userRole == UserRole.Client) drv.phone else state.driverWhatsAppNumber,
               drivers = if (state.userRole == UserRole.Client) listOf(info) else state.drivers,
               products = if (state.userRole == UserRole.Client) {
-                state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") }
+                state.products.map {
+                  it.copy(
+                    driver = info,
+                    priceUsd = recalculatedBrl ?: it.priceUsd,
+                    blurb = "${info.vehicleModel} · R$ ${String.format(java.util.Locale("pt", "BR"), "%.2f", info.pricePerKm)}/km",
+                  )
+                }
               } else state.products,
             )
           }
@@ -582,6 +627,111 @@ class UberViewModel @JvmOverloads constructor(
         .onFailure { err ->
           _uiState.update { it.copy(adminAuthNotice = err.localizedMessage ?: "Erro ao remover autorização.") }
         }
+    }
+  }
+
+  // =====================================================================
+  // App Auto-Updater (Firebase + Git Releases)
+  // =====================================================================
+
+  fun checkForAppUpdate(manual: Boolean = true) {
+    viewModelScope.launch {
+      if (manual) {
+        _uiState.update { it.copy(isCheckingUpdate = true, updateStatusNotice = null) }
+      } else {
+        _uiState.update { it.copy(isCheckingUpdate = true) }
+      }
+      val release = AppUpdater.checkLatestUpdate(_uiState.value.appReleaseConfig)
+      if (release != null) {
+        val shouldAutoStart =
+          release.autoDownload &&
+            !manual &&
+            _uiState.value.autoUpdateTriggeredVersion != release.versionCode
+        val downloadStarted = if (shouldAutoStart) {
+          AppUpdater.startUpdateDownload(getApplication(), release)
+        } else false
+        _uiState.update {
+          it.copy(
+            isCheckingUpdate = false,
+            availableAppUpdate = release,
+            autoUpdateTriggeredVersion = if (shouldAutoStart) release.versionCode else it.autoUpdateTriggeredVersion,
+            updateStatusNotice =
+              if (downloadStarted) {
+                "Nova versão v${release.versionName} (${release.sourceLabel}) detectada — Download iniciado automaticamente!"
+              } else {
+                "Nova versão disponível: v${release.versionName} (${release.sourceLabel})"
+              },
+          )
+        }
+      } else {
+        _uiState.update {
+          it.copy(
+            isCheckingUpdate = false,
+            availableAppUpdate = null,
+            updateStatusNotice = if (manual) "Aplicativo atualizado (v${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE})." else it.updateStatusNotice,
+          )
+        }
+      }
+    }
+  }
+
+  fun downloadAndInstallUpdate() {
+    val update = _uiState.value.availableAppUpdate ?: return
+    val ok = AppUpdater.startUpdateDownload(getApplication(), update)
+    _uiState.update {
+      it.copy(
+        autoUpdateTriggeredVersion = update.versionCode,
+        updateStatusNotice =
+          if (ok) "Baixando atualização v${update.versionName}. Acompanhe na barra de notificações e toque para instalar."
+          else "Link da atualização inválido: verifique a URL publicada.",
+      )
+    }
+  }
+
+  fun dismissUpdatePrompt() {
+    _uiState.update { it.copy(availableAppUpdate = null) }
+  }
+
+  fun clearUpdateNotice() {
+    _uiState.update { it.copy(updateStatusNotice = null) }
+  }
+
+  fun publishAppReleaseConfig(
+    versionCode: Int,
+    versionName: String,
+    apkUrl: String,
+    gitRepo: String,
+    releaseNotes: String,
+    autoUpdateEnabled: Boolean,
+  ) {
+    if (!_uiState.value.isSuperAdmin) return
+    val repo = repository ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSavingAppRelease = true, updateStatusNotice = null) }
+      repo.publishAppReleaseConfig(
+        versionCode = versionCode,
+        versionName = versionName,
+        apkUrl = apkUrl,
+        gitRepo = gitRepo,
+        releaseNotes = releaseNotes,
+        autoUpdateEnabled = autoUpdateEnabled,
+        updatedByEmail = normalizedEmail,
+      ).onSuccess {
+        _uiState.update {
+          it.copy(
+            isSavingAppRelease = false,
+            updateStatusNotice = "✓ Build v$versionName (código $versionCode) publicada! Todos os aparelhos detectarão automaticamente.",
+          )
+        }
+        checkForAppUpdate(manual = false)
+      }.onFailure { err ->
+        _uiState.update {
+          it.copy(
+            isSavingAppRelease = false,
+            updateStatusNotice = err.localizedMessage ?: "Erro ao publicar atualização.",
+          )
+        }
+      }
     }
   }
 
@@ -721,21 +871,63 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun acceptFriendRequest(friendship: FirestoreFriendship) {
-    val repo = repository ?: return
-    viewModelScope.launch {
-      repo.respondToFriendship(friendship.friendshipId, accept = true)
-        .onFailure { err ->
-          _uiState.update { it.copy(firebaseSyncError = err.localizedMessage) }
-        }
-    }
+    respondToFriendRequest(friendship, accept = true)
   }
 
   fun rejectFriendRequest(friendship: FirestoreFriendship) {
-    val repo = repository ?: return
+    respondToFriendRequest(friendship, accept = false)
+  }
+
+  private fun respondToFriendRequest(friendship: FirestoreFriendship, accept: Boolean) {
+    val docId = friendship.id.ifBlank { friendship.friendshipId }.ifBlank {
+      if (friendship.driverId.isNotBlank() && friendship.passengerId.isNotBlank()) {
+        "${friendship.driverId}_${friendship.passengerId}"
+      } else ""
+    }
+    if (docId.isBlank()) {
+      _uiState.update { it.copy(firebaseSyncError = "Não foi possível identificar o pedido de amizade.") }
+      return
+    }
+    val nextStatus = if (accept) "accepted" else "rejected"
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(
+          driverFriendships = state.driverFriendships.map {
+            if (it.id == friendship.id || it.friendshipId == friendship.friendshipId) it.copy(status = nextStatus) else it
+          },
+          firebaseSyncError = null,
+        )
+      }
+      return
+    }
     viewModelScope.launch {
-      repo.respondToFriendship(friendship.friendshipId, accept = false)
+      _uiState.update {
+        it.copy(
+          busyFriendshipIds = it.busyFriendshipIds + docId,
+          firebaseSyncError = null,
+        )
+      }
+      repo.respondToFriendship(docId, accept = accept)
+        .onSuccess {
+          _uiState.update { state ->
+            state.copy(
+              busyFriendshipIds = state.busyFriendshipIds - docId,
+              driverFriendships = state.driverFriendships.map { item ->
+                val itemDocId = item.id.ifBlank { item.friendshipId }
+                if (itemDocId == docId) item.copy(status = nextStatus) else item
+              },
+              firebaseSyncError = null,
+            )
+          }
+        }
         .onFailure { err ->
-          _uiState.update { it.copy(firebaseSyncError = err.localizedMessage) }
+          _uiState.update {
+            it.copy(
+              busyFriendshipIds = it.busyFriendshipIds - docId,
+              firebaseSyncError = "Erro ao ${if (accept) "aceitar" else "recusar"} amigo: ${err.localizedMessage ?: "tente novamente."}",
+            )
+          }
         }
     }
   }
@@ -759,6 +951,7 @@ class UberViewModel @JvmOverloads constructor(
         activeModal = ActiveSheetModal.None,
       )
     }
+    syncDriverOnlineService()
     val uid = userId
     if (repository != null && uid != null) {
       viewModelScope.launch {
@@ -769,6 +962,17 @@ class UberViewModel @JvmOverloads constructor(
           role = "driver",
         )
       }
+    }
+  }
+
+  private fun syncDriverOnlineService() {
+    val repo = repository ?: return
+    val uid = userId ?: return
+    val state = _uiState.value
+    if (state.userRole == UserRole.DriverAdmin && state.isDriverOnline) {
+      DriverOnlineService.start(getApplication(), uid)
+    } else {
+      DriverOnlineService.stop(getApplication())
     }
   }
 
@@ -817,6 +1021,7 @@ class UberViewModel @JvmOverloads constructor(
     val modeStr = if (role == UserRole.DriverAdmin) "driver" else "passenger"
     DriverPreferences.saveAppMode(getApplication(), modeStr)
     _uiState.update { it.copy(userRole = role, appModeChosen = true, activeModal = ActiveSheetModal.None) }
+    syncDriverOnlineService()
   }
 
   fun updateRiderProfile(name: String, email: String, phone: String) {
@@ -839,7 +1044,15 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
-  fun updateDriverProfile(name: String, phone: String, vehicle: String, plate: String, color: String = "Branco") {
+  fun updateDriverProfile(
+    name: String,
+    phone: String,
+    vehicle: String,
+    plate: String,
+    color: String = "Branco",
+    pricePerKm: Double = _uiState.value.myDriverProfile?.pricePerKm ?: DriverPreferences.getDriverPricePerKm(getApplication()),
+    apkDownloadUrl: String = _uiState.value.apkDownloadUrl,
+  ) {
     if (!_uiState.value.isAuthorizedDriver) {
       _uiState.update {
         it.copy(firebaseSyncError = "Conta não autorizada como motorista.")
@@ -851,18 +1064,21 @@ class UberViewModel @JvmOverloads constructor(
     val cleanVehicle = vehicle.trim().ifBlank { "Carro" }
     val cleanPlate = plate.trim().uppercase().ifBlank { "---" }
     val cleanColor = color.trim().ifBlank { "Branco" }
+    val safeRate = pricePerKm.coerceIn(0.5, 50.0)
+    val cleanApkUrl = apkDownloadUrl.trim().take(400)
 
-    DriverPreferences.saveDriver(getApplication(), cleanName, cleanPhone, cleanVehicle, cleanPlate, cleanColor)
+    DriverPreferences.saveDriver(getApplication(), cleanName, cleanPhone, cleanVehicle, cleanPlate, cleanColor, safeRate, cleanApkUrl)
     val updatedDriver = DriverPreferences.getDriverInfo(getApplication(), userId ?: "local_driver")
     _uiState.update { state ->
       val updatedProducts = state.products.map { prod ->
         prod.copy(
           driver = updatedDriver,
-          blurb = "${updatedDriver.vehicleModel} · Sem taxas",
+          blurb = "${updatedDriver.vehicleModel} · R$ ${String.format(java.util.Locale("pt", "BR"), "%.2f", safeRate)}/km",
         )
       }
       state.copy(
         driverWhatsAppNumber = cleanPhone,
+        apkDownloadUrl = cleanApkUrl,
         drivers = listOf(updatedDriver),
         products = updatedProducts,
         firebaseSyncError = null,
@@ -882,10 +1098,12 @@ class UberViewModel @JvmOverloads constructor(
           vehicleModel = cleanVehicle,
           vehicleColor = cleanColor,
           plate = cleanPlate,
+          pricePerKm = safeRate,
+          apkDownloadUrl = cleanApkUrl,
           lat = coord.lat,
           lon = coord.lon,
         ).onSuccess { drv ->
-          _uiState.update { it.copy(myDriverProfile = drv, isSavingDriverProfile = false) }
+          _uiState.update { it.copy(myDriverProfile = drv, apkDownloadUrl = drv.apkDownloadUrl, isSavingDriverProfile = false) }
         }.onFailure { err ->
           _uiState.update {
             it.copy(
@@ -909,16 +1127,83 @@ class UberViewModel @JvmOverloads constructor(
     if (_uiState.value.incomingRidePopup?.id == ride.id) {
       _uiState.update { it.copy(incomingRidePopup = null) }
     }
-    val repo = repository ?: return
+    val rideId = ride.id.trim()
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(
+          liveDriverRides = state.liveDriverRides.map { if (it.id == ride.id) it.copy(status = newStatus) else it },
+          rideStatusNotice = if (newStatus == "cancelled") "Corrida cancelada." else state.rideStatusNotice,
+          firebaseSyncError = null,
+        )
+      }
+      return
+    }
+    if (rideId.isEmpty()) {
+      _uiState.update { it.copy(firebaseSyncError = "Erro: ID da corrida inválido.") }
+      return
+    }
     viewModelScope.launch {
-      repo.updateRideStatus(ride.id, newStatus).onFailure { err ->
-        _uiState.update { it.copy(firebaseSyncError = err.localizedMessage) }
+      _uiState.update { it.copy(busyRideId = rideId, firebaseSyncError = null) }
+      repo.updateRideStatus(rideId, newStatus)
+        .onSuccess {
+          _uiState.update { state ->
+            state.copy(
+              busyRideId = null,
+              liveDriverRides = state.liveDriverRides.map { if (it.id == rideId) it.copy(status = newStatus) else it },
+              rideStatusNotice = if (newStatus == "cancelled") "Corrida cancelada." else null,
+              firebaseSyncError = null,
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              busyRideId = null,
+              firebaseSyncError = "Erro ao atualizar corrida: ${err.localizedMessage ?: "tente novamente."}",
+            )
+          }
+        }
+    }
+  }
+
+  fun cancelRideAsDriver(ride: FirestoreRide) {
+    advanceRideAsDriver(ride, "cancelled")
+  }
+
+  fun cancelRideAsPassenger() {
+    cancelJobs()
+    val rideId = _uiState.value.activeRideId?.trim()
+    _uiState.update {
+      it.copy(
+        ridePhase = RidePhase.None,
+        activeRideId = null,
+        activeRideStatus = null,
+        driverArrived = false,
+        approachProgress = 0f,
+        tripProgress = 0f,
+        rideStatusNotice = "Corrida cancelada.",
+        firebaseSyncError = null,
+        activeModal = ActiveSheetModal.None,
+      )
+    }
+    val repo = repository ?: return
+    if (!rideId.isNullOrEmpty()) {
+      viewModelScope.launch {
+        repo.updateRideStatus(rideId, "cancelled").onFailure { err ->
+          _uiState.update { it.copy(firebaseSyncError = "Erro ao cancelar corrida: ${err.localizedMessage}") }
+        }
       }
     }
   }
 
+  fun clearFirebaseError() {
+    _uiState.update { it.copy(firebaseSyncError = null, rideStatusNotice = null) }
+  }
+
   fun setAppForeground(inForeground: Boolean) {
     isAppInForeground = inForeground
+    RideAlertNotifier.isAppForeground = inForeground
   }
 
   fun selectDriverTab(tab: DriverTab) {
@@ -936,6 +1221,7 @@ class UberViewModel @JvmOverloads constructor(
         incomingRidePopup = if (next) state.incomingRidePopup else null,
       )
     }
+    syncDriverOnlineService()
   }
 
   fun dismissIncomingRidePopup() {
@@ -1030,7 +1316,8 @@ class UberViewModel @JvmOverloads constructor(
     cancelJobs()
     val origin = _uiState.value.userCurrentCoordinate
     val route = Routes.routeForDestination(place.id, place.coordinate, origin)
-    val estimatedBrl = Routes.estimateFareBrl(origin, place.coordinate)
+    val ratePerKm = _uiState.value.linkedDriver?.pricePerKm ?: _uiState.value.selectedProduct.driver.pricePerKm
+    val estimatedBrl = Routes.estimateFareBrl(origin, place.coordinate, ratePerKm)
     _uiState.update { state ->
       state.copy(
         selectedDestination = place,
@@ -1462,6 +1749,7 @@ private fun FirestoreDriver.toDriverInfo(): DriverInfo = DriverInfo(
   plate = plate,
   isTopRated = rating >= 4.8,
   usesMarcusPhoto = false,
+  pricePerKm = pricePerKm.coerceIn(0.5, 50.0),
 )
 
 private fun FirestoreRide.toPastTrip(): PastTrip = PastTrip(

@@ -4,17 +4,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -24,13 +28,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.components.DriverAvatar
 import com.example.model.ActiveSheetModal
@@ -57,6 +66,7 @@ fun OnTripSheet(
       SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(cal.time)
     }
   val driver = uiState.selectedProduct.driver
+  var showCancelDialog by remember { mutableStateOf(false) }
 
   Column(
     modifier =
@@ -125,30 +135,70 @@ fun OnTripSheet(
 
     Spacer(Modifier.height(14.dp))
     HorizontalDivider(color = UberColors.Divider)
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(12.dp))
 
+    OutlinedButton(
+      onClick = { viewModel.openModal(ActiveSheetModal.ShareTrip) },
+      shape = RoundedCornerShape(12.dp),
+      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("share_trip_status_button"),
+    ) {
+      Icon(Icons.Filled.Share, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.width(8.dp))
+      Text(Brand.Copy.SHARE_TRIP_STATUS, color = UberColors.UberBlue, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+
+    Spacer(Modifier.height(8.dp))
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       OutlinedButton(
-        onClick = { viewModel.openModal(ActiveSheetModal.ShareTrip) },
+        onClick = { showCancelDialog = true },
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.weight(1f).height(50.dp).testTag("share_trip_status_button"),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("passenger_cancel_ontrip_button"),
       ) {
-        Icon(Icons.Filled.Share, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(Brand.Copy.SHARE_TRIP_STATUS, color = UberColors.UberBlue, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Icon(Icons.Filled.Close, contentDescription = null, tint = UberColors.ErrorRed, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("Cancelar", color = UberColors.ErrorRed, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
 
       Button(
         onClick = { viewModel.completeTripToRate() },
         colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.height(50.dp).testTag("complete_trip_button"),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        modifier = Modifier.weight(1.25f).heightIn(min = 50.dp).testTag("complete_trip_button"),
       ) {
-        Text(Brand.Copy.FINISH_TRIP, style = MaterialTheme.typography.labelLarge)
+        Text(Brand.Copy.FINISH_TRIP, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
+  }
+
+  if (showCancelDialog) {
+    AlertDialog(
+      onDismissRequest = { showCancelDialog = false },
+      containerColor = UberColors.White,
+      title = { Text("Cancelar corrida?", color = UberColors.Black, fontWeight = FontWeight.Bold) },
+      text = { Text("A corrida em andamento será encerrada e o motorista será avisado.", color = UberColors.SecondaryText) },
+      confirmButton = {
+        Button(
+          onClick = {
+            showCancelDialog = false
+            viewModel.cancelRideAsPassenger()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = UberColors.ErrorRed, contentColor = UberColors.White),
+          modifier = Modifier.testTag("confirm_passenger_cancel_ontrip"),
+        ) {
+          Text("Sim, cancelar")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showCancelDialog = false }) {
+          Text("Voltar", color = UberColors.Black)
+        }
+      },
+    )
   }
 }

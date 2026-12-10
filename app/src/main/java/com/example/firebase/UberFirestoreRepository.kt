@@ -192,6 +192,8 @@ class UberFirestoreRepository(context: Context) {
     vehicleModel: String,
     vehicleColor: String,
     plate: String,
+    pricePerKm: Double = 2.80,
+    apkDownloadUrl: String = "",
     lat: Double = -25.8285,
     lon: Double = -48.5283,
   ): Result<FirestoreDriver> = try {
@@ -212,6 +214,8 @@ class UberFirestoreRepository(context: Context) {
       inviteCode = inviteCode,
       isActive = true,
       rating = existing.getDouble("rating") ?: 5.0,
+      pricePerKm = pricePerKm.coerceIn(0.5, 50.0),
+      apkDownloadUrl = apkDownloadUrl.trim().take(400),
       lat = lat.coerceIn(-90.0, 90.0),
       lon = lon.coerceIn(-180.0, 180.0),
     )
@@ -252,6 +256,8 @@ class UberFirestoreRepository(context: Context) {
         "inviteCode" to (existing.getString("inviteCode") ?: generateInviteCode(driverId)),
         "isActive" to (existing.getBoolean("isActive") ?: true),
         "rating" to (existing.getDouble("rating") ?: 5.0),
+        "pricePerKm" to (existing.getDouble("pricePerKm") ?: 2.80),
+        "apkDownloadUrl" to (existing.getString("apkDownloadUrl") ?: ""),
         "lat" to lat.coerceIn(-90.0, 90.0),
         "lon" to lon.coerceIn(-180.0, 180.0),
         "createdAt" to createdAt,
@@ -432,7 +438,9 @@ class UberFirestoreRepository(context: Context) {
   }
 
   suspend fun respondToFriendship(friendshipId: String, accept: Boolean): Result<Unit> = try {
-    db.collection("friendships").document(friendshipId).update(
+    val cleanId = friendshipId.trim()
+    require(cleanId.isNotEmpty()) { "ID da solicitação de amizade inválido." }
+    db.collection("friendships").document(cleanId).update(
       mapOf(
         "status" to if (accept) "accepted" else "rejected",
         "updatedAt" to FieldValue.serverTimestamp(),
@@ -496,7 +504,9 @@ class UberFirestoreRepository(context: Context) {
   }
 
   suspend fun updateRideStatus(rideId: String, newStatus: String): Result<Unit> = try {
-    db.collection("rides").document(rideId).update(
+    val cleanId = rideId.trim()
+    require(cleanId.isNotEmpty()) { "ID da corrida inválido." }
+    db.collection("rides").document(cleanId).update(
       mapOf(
         "status" to newStatus,
         "updatedAt" to FieldValue.serverTimestamp(),
@@ -523,6 +533,50 @@ class UberFirestoreRepository(context: Context) {
     throw e
   } catch (e: Exception) {
     FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "rides/$rideId", currentUid())
+    Result.failure(e)
+  }
+
+  // =====================================================================
+  // App Release Auto-Update (/app_config/latest)
+  // =====================================================================
+
+  fun observeAppReleaseConfig(): Flow<FirestoreAppRelease?> = callbackFlow {
+    val reg = db.collection("app_config").document("latest").addSnapshotListener { snap, error ->
+      if (error != null) {
+        FirestoreErrorHandler.handleFirestoreError(error, OperationType.GET, "app_config/latest", currentUid())
+        trySend(null)
+        return@addSnapshotListener
+      }
+      trySend(snap?.toObject(FirestoreAppRelease::class.java))
+    }
+    awaitClose { reg.remove() }
+  }
+
+  suspend fun publishAppReleaseConfig(
+    versionCode: Int,
+    versionName: String,
+    apkUrl: String,
+    gitRepo: String,
+    releaseNotes: String,
+    autoUpdateEnabled: Boolean,
+    updatedByEmail: String,
+  ): Result<Unit> = try {
+    val release = FirestoreAppRelease(
+      id = "latest",
+      versionCode = versionCode,
+      versionName = versionName,
+      apkUrl = apkUrl,
+      gitRepo = gitRepo,
+      releaseNotes = releaseNotes,
+      autoUpdateEnabled = autoUpdateEnabled,
+      updatedByEmail = updatedByEmail,
+    )
+    db.collection("app_config").document("latest").set(release.toWriteMap()).await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "app_config/latest", currentUid())
     Result.failure(e)
   }
 }

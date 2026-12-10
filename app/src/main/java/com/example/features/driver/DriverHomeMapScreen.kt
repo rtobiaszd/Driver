@@ -16,13 +16,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
@@ -30,8 +34,10 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +59,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -78,6 +86,7 @@ fun DriverHomeMapScreen(
   val context = LocalContext.current
   val inviteCode = uiState.myDriverProfile?.inviteCode.orEmpty()
   var showQrDialog by remember { mutableStateOf(false) }
+  var rideToCancelConfirm by remember { mutableStateOf<FirestoreRide?>(null) }
 
   val activeRide = uiState.liveDriverRides.firstOrNull { it.status in listOf("accepted", "arriving", "in_progress") }
   val pendingRides = uiState.liveDriverRides.filter { it.status == "pending" }
@@ -131,7 +140,7 @@ fun DriverHomeMapScreen(
 
   val sheetHeightEstimate =
     when {
-      activeRide != null -> 300.dp
+      activeRide != null -> 335.dp
       pendingFriends.isNotEmpty() -> 320.dp
       pendingRides.isNotEmpty() -> 260.dp
       else -> 210.dp
@@ -153,14 +162,14 @@ fun DriverHomeMapScreen(
       showDriverRoute = activeRide != null,
     )
 
-    // Uber Driver style Top Floating Overlay: Earnings + Online + QR + Settings
+    // Responsive Top Floating Overlay: Earnings + Online Pill + QR + Settings
     Row(
       modifier =
         Modifier
           .fillMaxWidth()
           .statusBarsPadding()
-          .padding(horizontal = 14.dp, vertical = 12.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
+          .padding(horizontal = 12.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Surface(
@@ -171,9 +180,10 @@ fun DriverHomeMapScreen(
       ) {
         Text(
           text = earningsText,
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
           color = UberColors.White,
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+          maxLines = 1,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
         )
       }
 
@@ -183,13 +193,15 @@ fun DriverHomeMapScreen(
         shadowElevation = 6.dp,
         modifier =
           Modifier
+            .weight(1f)
             .clip(RoundedCornerShape(24.dp))
             .clickable { viewModel.toggleDriverOnline() }
             .testTag("driver_status_pill"),
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center,
         ) {
           Box(
             modifier =
@@ -206,33 +218,33 @@ fun DriverHomeMapScreen(
               } else "Offline",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = UberColors.Black,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        IconButton(
-          onClick = { showQrDialog = true },
-          modifier =
-            Modifier
-              .size(48.dp)
-              .shadow(6.dp, CircleShape)
-              .background(UberColors.White, CircleShape)
-              .testTag("driver_top_qr_button"),
-        ) {
-          Icon(Icons.Filled.QrCode2, contentDescription = "Mostrar QR Code do motorista", tint = UberColors.Black)
-        }
-        IconButton(
-          onClick = { viewModel.selectDriverTab(DriverTab.Settings) },
-          modifier =
-            Modifier
-              .size(48.dp)
-              .shadow(6.dp, CircleShape)
-              .background(UberColors.White, CircleShape)
-              .testTag("driver_top_settings_button"),
-        ) {
-          Icon(Icons.Filled.Settings, contentDescription = "Configurações do motorista", tint = UberColors.Black)
-        }
+      IconButton(
+        onClick = { showQrDialog = true },
+        modifier =
+          Modifier
+            .size(48.dp)
+            .shadow(6.dp, CircleShape)
+            .background(UberColors.White, CircleShape)
+            .testTag("driver_top_qr_button"),
+      ) {
+        Icon(Icons.Filled.QrCode2, contentDescription = "Mostrar QR Code do motorista", tint = UberColors.Black)
+      }
+      IconButton(
+        onClick = { viewModel.selectDriverTab(DriverTab.Settings) },
+        modifier =
+          Modifier
+            .size(48.dp)
+            .shadow(6.dp, CircleShape)
+            .background(UberColors.White, CircleShape)
+            .testTag("driver_top_settings_button"),
+      ) {
+        Icon(Icons.Filled.Settings, contentDescription = "Configurações do motorista", tint = UberColors.Black)
       }
     }
 
@@ -254,17 +266,74 @@ fun DriverHomeMapScreen(
       color = UberColors.White,
       shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
       shadowElevation = 16.dp,
-      modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+      modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 440.dp),
     ) {
-      Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+      ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
           Box(
             modifier = Modifier.width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(UberColors.ChipBorder),
           )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+
+        if (uiState.firebaseSyncError != null) {
+          Surface(
+            color = UberColors.ErrorRed.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = uiState.firebaseSyncError,
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.ErrorRed,
+                modifier = Modifier.weight(1f),
+              )
+              IconButton(
+                onClick = { viewModel.clearFirebaseError() },
+                modifier = Modifier.size(36.dp),
+              ) {
+                Icon(Icons.Filled.Close, contentDescription = "Fechar aviso", tint = UberColors.ErrorRed, modifier = Modifier.size(16.dp))
+              }
+            }
+          }
+        } else if (uiState.rideStatusNotice != null) {
+          Surface(
+            color = UberColors.SelectedRow,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = uiState.rideStatusNotice,
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.Black,
+                modifier = Modifier.weight(1f),
+              )
+              IconButton(
+                onClick = { viewModel.clearFirebaseError() },
+                modifier = Modifier.size(36.dp),
+              ) {
+                Icon(Icons.Filled.Close, contentDescription = "Fechar aviso", tint = UberColors.Black, modifier = Modifier.size(16.dp))
+              }
+            }
+          }
+        }
 
         if (activeRide != null) {
+          val isRideBusy = uiState.busyRideId == activeRide.id
           val priceStr = "R$ " + String.format(Locale("pt", "BR"), "%.2f", activeRide.priceBrl)
           val seatText = activeRide.seatOption.ifBlank { "1 lugar" }
           Row(
@@ -289,54 +358,118 @@ fun DriverHomeMapScreen(
                 color = UberColors.UberBlue,
               )
             }
+            Spacer(Modifier.width(8.dp))
             Text(priceStr, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = UberColors.Black)
           }
 
-          Spacer(Modifier.height(10.dp))
-          Text("Embarque: ${activeRide.originName}", style = MaterialTheme.typography.bodySmall, color = UberColors.Black, maxLines = 1)
-          Text("Destino: ${activeRide.destinationName}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText, maxLines = 1)
+          Spacer(Modifier.height(8.dp))
+          Text("Embarque: ${activeRide.originName}", style = MaterialTheme.typography.bodySmall, color = UberColors.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text("Destino: ${activeRide.destinationName}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
-          Spacer(Modifier.height(14.dp))
+          Spacer(Modifier.height(12.dp))
           OutlinedButton(
             onClick = { onOpenRoutePicker(activeRide) },
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("driver_open_route_button"),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("driver_open_route_button"),
           ) {
             Icon(Icons.Filled.Map, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Abrir Rota (App / Google Maps / Waze)", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
+            Text(
+              text = "Abrir Rota (Maps / Waze)",
+              style = MaterialTheme.typography.labelLarge,
+              color = UberColors.Black,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
 
           Spacer(Modifier.height(8.dp))
-          when (activeRide.status) {
-            "accepted" -> {
-              Button(
-                onClick = { viewModel.advanceRideAsDriver(activeRide, "arriving") },
-                colors = ButtonDefaults.buttonColors(containerColor = UberColors.UberBlue, contentColor = UberColors.White),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-              ) {
-                Text("Cheguei no Embarque", style = MaterialTheme.typography.titleMedium)
-              }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            OutlinedButton(
+              onClick = { rideToCancelConfirm = activeRide },
+              enabled = !isRideBusy,
+              shape = RoundedCornerShape(12.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+              modifier = Modifier.weight(0.85f).heightIn(min = 50.dp).testTag("driver_cancel_active_ride_button"),
+            ) {
+              Icon(Icons.Filled.Close, contentDescription = null, tint = UberColors.ErrorRed, modifier = Modifier.size(16.dp))
+              Spacer(Modifier.width(4.dp))
+              Text(
+                text = "Cancelar",
+                style = MaterialTheme.typography.labelLarge,
+                color = UberColors.ErrorRed,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
             }
-            "arriving" -> {
-              Button(
-                onClick = { viewModel.advanceRideAsDriver(activeRide, "in_progress") },
-                colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-              ) {
-                Text("Iniciar Corrida", style = MaterialTheme.typography.titleMedium)
+
+            when (activeRide.status) {
+              "accepted" -> {
+                Button(
+                  onClick = { viewModel.advanceRideAsDriver(activeRide, "arriving") },
+                  enabled = !isRideBusy,
+                  colors = ButtonDefaults.buttonColors(containerColor = UberColors.UberBlue, contentColor = UberColors.White),
+                  shape = RoundedCornerShape(12.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                  modifier = Modifier.weight(1.45f).heightIn(min = 50.dp).testTag("driver_arrived_pickup_button"),
+                ) {
+                  if (isRideBusy) {
+                    CircularProgressIndicator(color = UberColors.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                  } else {
+                    Text(
+                      text = "Cheguei no Embarque",
+                      style = MaterialTheme.typography.labelLarge,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
               }
-            }
-            "in_progress" -> {
-              Button(
-                onClick = { viewModel.advanceRideAsDriver(activeRide, "completed") },
-                colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-              ) {
-                Text("Finalizar Corrida", style = MaterialTheme.typography.titleMedium)
+              "arriving" -> {
+                Button(
+                  onClick = { viewModel.advanceRideAsDriver(activeRide, "in_progress") },
+                  enabled = !isRideBusy,
+                  colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+                  shape = RoundedCornerShape(12.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                  modifier = Modifier.weight(1.45f).heightIn(min = 50.dp).testTag("driver_start_ride_button"),
+                ) {
+                  if (isRideBusy) {
+                    CircularProgressIndicator(color = UberColors.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                  } else {
+                    Text(
+                      text = "Iniciar Corrida",
+                      style = MaterialTheme.typography.labelLarge,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
+              }
+              else -> {
+                Button(
+                  onClick = { viewModel.advanceRideAsDriver(activeRide, "completed") },
+                  enabled = !isRideBusy,
+                  colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+                  shape = RoundedCornerShape(12.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                  modifier = Modifier.weight(1.45f).heightIn(min = 50.dp).testTag("driver_finish_ride_button"),
+                ) {
+                  if (isRideBusy) {
+                    CircularProgressIndicator(color = UberColors.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                  } else {
+                    Text(
+                      text = "Finalizar Corrida",
+                      style = MaterialTheme.typography.labelLarge,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
               }
             }
           }
@@ -344,6 +477,7 @@ fun DriverHomeMapScreen(
           if (pendingFriends.isNotEmpty()) {
             DriverFriendRequestsBanner(
               pendingRequests = pendingFriends,
+              busyFriendshipIds = uiState.busyFriendshipIds,
               onAccept = { viewModel.acceptFriendRequest(it) },
               onReject = { viewModel.rejectFriendRequest(it) },
             )
@@ -397,12 +531,13 @@ fun DriverHomeMapScreen(
                 color = UberColors.Black,
               )
               Spacer(Modifier.height(2.dp))
+              val rateStr = String.format(Locale("pt", "BR"), "%.2f", uiState.myDriverProfile?.pricePerKm ?: uiState.selectedProduct.driver.pricePerKm)
               Text(
                 text =
                   if (uiState.isDriverOnline) {
-                    if (inviteCode.isNotEmpty()) "Amigos ativos: ${uiState.acceptedClientsForDriver.size} · Código $inviteCode"
+                    if (inviteCode.isNotEmpty()) "Amigos: ${uiState.acceptedClientsForDriver.size} · Cód $inviteCode · R$ $rateStr/km"
                     else "Salve seu perfil em Configurações para gerar seu QR Code"
-                  } else "Toque em Ficar Online para receber chamados com alerta sonoro",
+                  } else "Toque em Ficar Online para receber chamados",
                 style = MaterialTheme.typography.bodySmall,
                 color = UberColors.SecondaryText,
               )
@@ -427,13 +562,15 @@ fun DriverHomeMapScreen(
                 contentColor = UberColors.White,
               ),
             shape = RoundedCornerShape(26.dp),
-            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("driver_toggle_online_button"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("driver_toggle_online_button"),
           ) {
             Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
               text = if (uiState.isDriverOnline) "Pausar (Ficar Offline)" else "Iniciar (Ficar Online)",
               style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+              maxLines = 1,
             )
           }
         }
@@ -446,6 +583,40 @@ fun DriverHomeMapScreen(
       driverName = uiState.myDriverProfile?.name ?: uiState.currentUserName.ifBlank { "Motorista" },
       inviteCode = inviteCode,
       onDismiss = { showQrDialog = false },
+    )
+  }
+
+  val ridePendingCancel = rideToCancelConfirm
+  if (ridePendingCancel != null) {
+    AlertDialog(
+      onDismissRequest = { rideToCancelConfirm = null },
+      containerColor = UberColors.White,
+      title = {
+        Text("Cancelar corrida?", color = UberColors.Black, fontWeight = FontWeight.Bold)
+      },
+      text = {
+        Text(
+          "A corrida com ${ridePendingCancel.passengerName} será encerrada e o passageiro será notificado.",
+          color = UberColors.SecondaryText,
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            viewModel.cancelRideAsDriver(ridePendingCancel)
+            rideToCancelConfirm = null
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = UberColors.ErrorRed, contentColor = UberColors.White),
+          modifier = Modifier.testTag("confirm_driver_cancel_ride_dialog"),
+        ) {
+          Text("Sim, cancelar", maxLines = 1)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { rideToCancelConfirm = null }) {
+          Text("Voltar", color = UberColors.Black)
+        }
+      },
     )
   }
 }

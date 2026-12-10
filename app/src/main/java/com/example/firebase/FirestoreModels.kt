@@ -88,6 +88,8 @@ data class FirestoreDriver(
   @set:PropertyName("isActive")
   var isActive: Boolean = true,
   val rating: Double = 5.0,
+  val pricePerKm: Double = 2.80,
+  val apkDownloadUrl: String = "",
   val lat: Double = -25.8285,
   val lon: Double = -48.5283,
   val createdAt: Timestamp? = null,
@@ -104,6 +106,8 @@ data class FirestoreDriver(
     "inviteCode" to inviteCode,
     "isActive" to isActive,
     "rating" to rating,
+    "pricePerKm" to pricePerKm.coerceIn(0.5, 50.0),
+    "apkDownloadUrl" to apkDownloadUrl.trim().take(400),
     "lat" to lat.coerceIn(-90.0, 90.0),
     "lon" to lon.coerceIn(-180.0, 180.0),
     "createdAt" to FieldValue.serverTimestamp(),
@@ -121,6 +125,8 @@ data class FirestoreDriver(
     "inviteCode" to inviteCode,
     "isActive" to isActive,
     "rating" to rating,
+    "pricePerKm" to pricePerKm.coerceIn(0.5, 50.0),
+    "apkDownloadUrl" to apkDownloadUrl.trim().take(400),
     "lat" to lat.coerceIn(-90.0, 90.0),
     "lon" to lon.coerceIn(-180.0, 180.0),
     "createdAt" to existingCreatedAt,
@@ -213,3 +219,29 @@ data class FirestoreRide(
     "updatedAt" to FieldValue.serverTimestamp(),
   )
 }
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreAppRelease(
+  @DocumentId val id: String = "latest",
+  val versionCode: Int = 1,
+  val versionName: String = "1.0",
+  val apkUrl: String = "",
+  val gitRepo: String = "",
+  val releaseNotes: String = "",
+  val autoUpdateEnabled: Boolean = true,
+  val updatedByEmail: String = "",
+  val updatedAt: Timestamp? = null,
+) {
+  fun toWriteMap(): Map<String, Any> = mapOf(
+    "versionCode" to versionCode.coerceAtLeast(1),
+    "versionName" to versionName.trim().ifBlank { "1.0" }.take(40),
+    "apkUrl" to apkUrl.trim().take(500),
+    "gitRepo" to gitRepo.trim().take(160),
+    "releaseNotes" to releaseNotes.trim().take(400),
+    "autoUpdateEnabled" to autoUpdateEnabled,
+    "updatedByEmail" to updatedByEmail.trim().lowercase().take(160),
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+}
+

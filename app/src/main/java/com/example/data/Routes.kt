@@ -52,10 +52,11 @@ object Routes {
     return r * c
   }
 
-  fun estimateFareBrl(from: LatLng, to: LatLng): Double {
-    val km = distanceKm(from, to).coerceIn(0.5, 80.0)
-    val raw = 8.0 + km * 2.8
-    return kotlin.math.round(raw * 2.0) / 2.0
+  fun estimateFareBrl(from: LatLng, to: LatLng, pricePerKm: Double = 2.80): Double {
+    val km = distanceKm(from, to).coerceIn(0.5, 120.0)
+    val safeRate = pricePerKm.coerceIn(0.5, 50.0)
+    val raw = 5.0 + km * safeRate
+    return (kotlin.math.round(raw * 2.0) / 2.0).coerceAtLeast(8.0)
   }
 
   fun smoothArc(from: LatLng, to: LatLng, steps: Int = 24): List<LatLng> {

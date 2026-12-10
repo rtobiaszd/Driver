@@ -230,6 +230,20 @@ test('Client must request friendship via QR/code/nearby and driver must accept b
     setDoc(doc(rider1Db, 'friendships', 'driver1_rider1'), validFriendshipPayload('rider1', 'driver1', 'qrcode'))
   );
 
+  // Driver rejects first, passenger re-requests, then driver accepts
+  await assertSucceeds(
+    updateDoc(doc(driver1Db, 'friendships', 'driver1_rider1'), {
+      status: 'rejected',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(rider1Db, 'friendships', 'driver1_rider1'), {
+      status: 'pending',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
   // Still cannot call ride while friendship is pending
   await assertFails(setDoc(doc(rider1Db, 'rides', 'ride_pending_friend'), validRidePayload('rider1', 'driver1')));
 
@@ -249,20 +263,70 @@ test('Client must request friendship via QR/code/nearby and driver must accept b
     })
   );
 
+  // Driver sets custom pricePerKm and apkDownloadUrl
+  await assertSucceeds(
+    updateDoc(doc(driver1Db, 'drivers', 'driver1'), {
+      pricePerKm: 4.5,
+      apkDownloadUrl: 'https://example.com/ubertinho.apk',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
   // Now passenger can create ride for accepted driver friend
   await assertSucceeds(setDoc(doc(rider1Db, 'rides', 'ride1'), validRidePayload('rider1', 'driver1')));
 
   // Intruder cannot read/update ride1
   await assertFails(getDoc(doc(intruderDb, 'rides', 'ride1')));
 
-  // Driver advances ride lifecycle -> completed, passenger rates once
+  // Driver advances ride lifecycle -> arrived -> in_progress -> completed, passenger rates once
   await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride1'), { status: 'accepted', updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride1'), { status: 'arrived', updatedAt: serverTimestamp() }));
   await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride1'), { status: 'in_progress', updatedAt: serverTimestamp() }));
   await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride1'), { status: 'completed', updatedAt: serverTimestamp() }));
   await assertSucceeds(
     updateDoc(doc(rider1Db, 'rides', 'ride1'), { rating: 5, tipBrl: 3.0, updatedAt: serverTimestamp() })
   );
+
+  // Passenger and driver can cancel active rides
+  await assertSucceeds(setDoc(doc(rider1Db, 'rides', 'ride_cancel_rider'), validRidePayload('rider1', 'driver1')));
+  await assertSucceeds(updateDoc(doc(rider1Db, 'rides', 'ride_cancel_rider'), { status: 'cancelled', updatedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(rider1Db, 'rides', 'ride_cancel_driver'), validRidePayload('rider1', 'driver1')));
+  await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride_cancel_driver'), { status: 'cancelled', updatedAt: serverTimestamp() }));
+
   await assertFails(deleteDoc(doc(driver1Db, 'rides', 'ride1')));
+});
+
+test('Only super-admin can publish /app_config/latest while authenticated users can read it', async () => {
+  const adminDb = dbFor(ADMIN_UID, ADMIN_EMAIL);
+  const riderDb = dbFor('rider1', 'maria@gmail.com');
+  const anonDb = dbFor(null);
+
+  await assertFails(
+    setDoc(doc(riderDb, 'app_config', 'latest'), {
+      versionCode: 2,
+      versionName: '1.1',
+      apkUrl: 'https://example.com/app.apk',
+      gitRepo: 'sb4fun88/ubertinho',
+      autoUpdateEnabled: true,
+      updatedByEmail: 'maria@gmail.com',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  await assertSucceeds(
+    setDoc(doc(adminDb, 'app_config', 'latest'), {
+      versionCode: 2,
+      versionName: '1.1',
+      apkUrl: 'https://example.com/app.apk',
+      gitRepo: 'sb4fun88/ubertinho',
+      autoUpdateEnabled: true,
+      updatedByEmail: ADMIN_EMAIL,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  await assertSucceeds(getDoc(doc(riderDb, 'app_config', 'latest')));
+  await assertFails(getDoc(doc(anonDb, 'app_config', 'latest')));
 });
 
 test('Unknown top-level collection denied', async () => {

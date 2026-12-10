@@ -26,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.components.SfRouteMap
@@ -79,7 +81,20 @@ fun RideFlowOverlay(
         else -> 260.dp
       }
 
-    Box(modifier = Modifier.fillMaxSize().background(UberColors.MapLand)) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(UberColors.MapLand)
+          .pointerInput(Unit) {
+            awaitPointerEventScope {
+              while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                event.changes.forEach { it.consume() }
+              }
+            }
+          },
+    ) {
       SfRouteMap(
         phase = phase,
         tripRoute = uiState.activeRoutePoints,

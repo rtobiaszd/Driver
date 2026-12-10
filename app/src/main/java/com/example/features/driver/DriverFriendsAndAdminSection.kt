@@ -1,13 +1,16 @@
 package com.example.features.driver
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,11 +20,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +46,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.components.QrCodeImage
+import com.example.data.LocalApkHttpServer
 import com.example.firebase.FirestoreFriendship
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
@@ -76,6 +90,7 @@ fun DriverQrCodeDialog(
           text = "O cliente escaneia para pedir amizade com $driverName",
           style = MaterialTheme.typography.bodySmall,
           color = UberColors.SecondaryText,
+          textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
         if (payload.isNotEmpty()) {
@@ -104,6 +119,7 @@ fun DriverQrCodeDialog(
             text = "Salve seu perfil em Configurações para gerar seu QR Code.",
             style = MaterialTheme.typography.bodyMedium,
             color = UberColors.ErrorRed,
+            textAlign = TextAlign.Center,
           )
         }
         Spacer(Modifier.height(18.dp))
@@ -111,9 +127,204 @@ fun DriverQrCodeDialog(
           onClick = onDismiss,
           colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
           shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("driver_qr_dialog_close"),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("driver_qr_dialog_close"),
         ) {
-          Text("Fechar", style = MaterialTheme.typography.titleMedium)
+          Text("Fechar", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun DriverApkDownloadQrDialog(
+  driverName: String,
+  inviteCode: String,
+  customApkUrl: String,
+  onDismiss: () -> Unit,
+) {
+  val context = LocalContext.current
+  val clipboard = LocalClipboardManager.current
+  var localUrl by remember { mutableStateOf<String?>(null) }
+  var useWebLink by remember(customApkUrl) { mutableStateOf(false) }
+  var copied by remember { mutableStateOf(false) }
+
+  DisposableEffect(context) {
+    val server = LocalApkHttpServer(context.applicationContext)
+    localUrl = server.start()
+    onDispose {
+      server.stop()
+    }
+  }
+
+  val hasCustomWeb = customApkUrl.trim().startsWith("http", ignoreCase = true)
+  val activeUrl = when {
+    useWebLink && hasCustomWeb -> customApkUrl.trim()
+    !localUrl.isNullOrBlank() -> localUrl!!
+    hasCustomWeb -> customApkUrl.trim()
+    else -> ""
+  }
+
+  Dialog(onDismissRequest = onDismiss) {
+    Surface(
+      color = UberColors.White,
+      shape = RoundedCornerShape(22.dp),
+      shadowElevation = 12.dp,
+      modifier = Modifier.fillMaxWidth().testTag("driver_apk_download_qr_dialog"),
+    ) {
+      Column(
+        modifier = Modifier.padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Filled.Download, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(22.dp))
+          Spacer(Modifier.width(8.dp))
+          Text(
+            text = "QR Code para Baixar APK",
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = UberColors.Black,
+          )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+          text = "O passageiro aponta a câmera do celular para baixar o Ubertinho.",
+          style = MaterialTheme.typography.bodySmall,
+          color = UberColors.SecondaryText,
+          textAlign = TextAlign.Center,
+        )
+
+        if (!localUrl.isNullOrBlank() && hasCustomWeb) {
+          Spacer(Modifier.height(12.dp))
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+              color = if (!useWebLink) UberColors.Black else UberColors.SelectedRow,
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
+                useWebLink = false
+                copied = false
+              },
+            ) {
+              Text(
+                text = "Wi-Fi Direto",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (!useWebLink) UberColors.White else UberColors.Black,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 10.dp),
+              )
+            }
+            Surface(
+              color = if (useWebLink) UberColors.Black else UberColors.SelectedRow,
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
+                useWebLink = true
+                copied = false
+              },
+            ) {
+              Text(
+                text = "Link Web",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (useWebLink) UberColors.White else UberColors.Black,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 10.dp),
+              )
+            }
+          }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        if (activeUrl.isNotEmpty()) {
+          Surface(
+            color = UberColors.White,
+            shape = RoundedCornerShape(14.dp),
+            shadowElevation = 2.dp,
+          ) {
+            QrCodeImage(
+              content = activeUrl,
+              sizePx = 560,
+              modifier = Modifier.size(210.dp).padding(10.dp).testTag("apk_download_qr_image"),
+            )
+          }
+          Spacer(Modifier.height(10.dp))
+          Surface(
+            color = UberColors.SelectedRow,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .clickable {
+                clipboard.setText(AnnotatedString(activeUrl))
+                copied = true
+              },
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(
+                imageVector = if (useWebLink) Icons.Filled.Download else Icons.Filled.Wifi,
+                contentDescription = null,
+                tint = UberColors.UberBlue,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(Modifier.width(8.dp))
+              Text(
+                text = if (copied) "Link copiado!" else activeUrl,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = UberColors.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+              )
+              Spacer(Modifier.width(6.dp))
+              Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar URL", tint = UberColors.UberBlue, modifier = Modifier.size(16.dp))
+            }
+          }
+          Spacer(Modifier.height(6.dp))
+          Text(
+            text =
+              if (!useWebLink && localUrl == activeUrl)
+                "Mantenha ambos celulares no mesmo Wi-Fi ou no Roteador deste celular enquanto o cliente baixa."
+              else
+                "Link web ativo! Qualquer cliente com internet pode baixar.",
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.SecondaryText,
+            textAlign = TextAlign.Center,
+          )
+        } else {
+          Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(Icons.Filled.Wifi, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(28.dp))
+              Spacer(Modifier.height(8.dp))
+              Text(
+                text = "Conecte-se a um Wi-Fi ou ative o Roteador Wi-Fi do celular para servir o APK direto, ou cole um link web em Configurações.",
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.Black,
+                textAlign = TextAlign.Center,
+              )
+            }
+          }
+        }
+
+        if (inviteCode.isNotBlank()) {
+          Spacer(Modifier.height(8.dp))
+          Text(
+            text = "Após instalar, o cliente adiciona $driverName com o código $inviteCode",
+            style = MaterialTheme.typography.labelMedium,
+            color = UberColors.UberBlue,
+            textAlign = TextAlign.Center,
+          )
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Button(
+          onClick = onDismiss,
+          colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("apk_qr_dialog_close"),
+        ) {
+          Text("Fechar", style = MaterialTheme.typography.titleMedium, maxLines = 1)
         }
       }
     }
@@ -123,10 +334,13 @@ fun DriverQrCodeDialog(
 @Composable
 fun DriverFriendRequestsBanner(
   pendingRequests: List<FirestoreFriendship>,
+  busyFriendshipIds: Set<String> = emptySet(),
   onAccept: (FirestoreFriendship) -> Unit,
   onReject: (FirestoreFriendship) -> Unit,
 ) {
   val first = pendingRequests.firstOrNull() ?: return
+  val reqId = first.id.ifBlank { first.friendshipId }.ifBlank { "${first.driverId}_${first.passengerId}" }
+  val isBusy = busyFriendshipIds.contains(reqId)
   val viaLabel = when (first.addedVia) {
     "qrcode" -> "via QR Code"
     "nearby" -> "Motorista próximo"
@@ -158,22 +372,41 @@ fun DriverFriendRequestsBanner(
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
           onClick = { onReject(first) },
+          enabled = !isBusy,
           shape = RoundedCornerShape(10.dp),
-          modifier = Modifier.weight(1f).height(48.dp).testTag("driver_reject_friend_button"),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("driver_reject_friend_button"),
         ) {
-          Icon(Icons.Filled.Close, contentDescription = null, tint = UberColors.ErrorRed, modifier = Modifier.size(18.dp))
+          Icon(Icons.Filled.Close, contentDescription = null, tint = UberColors.ErrorRed, modifier = Modifier.size(16.dp))
           Spacer(Modifier.width(4.dp))
-          Text("Recusar", style = MaterialTheme.typography.labelLarge, color = UberColors.ErrorRed)
+          Text(
+            text = "Recusar",
+            style = MaterialTheme.typography.labelLarge,
+            color = UberColors.ErrorRed,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
         Button(
           onClick = { onAccept(first) },
+          enabled = !isBusy,
           colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
           shape = RoundedCornerShape(10.dp),
-          modifier = Modifier.weight(1.3f).height(48.dp).testTag("driver_accept_friend_button"),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+          modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("driver_accept_friend_button"),
         ) {
-          Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(Modifier.width(4.dp))
-          Text("Aceitar Amigo", style = MaterialTheme.typography.labelLarge)
+          if (isBusy) {
+            CircularProgressIndicator(color = UberColors.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+          } else {
+            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(
+              text = "Aceitar",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
         }
       }
     }
@@ -215,6 +448,8 @@ fun DriverClientsFriendsCard(
         Text("Solicitações pendentes", style = MaterialTheme.typography.labelLarge, color = UberColors.UberBlue)
         Spacer(Modifier.height(6.dp))
         pending.forEach { req ->
+          val reqId = req.id.ifBlank { req.friendshipId }.ifBlank { "${req.driverId}_${req.passengerId}" }
+          val isBusy = uiState.busyFriendshipIds.contains(reqId)
           Surface(
             color = UberColors.White,
             shape = RoundedCornerShape(12.dp),
@@ -229,18 +464,26 @@ fun DriverClientsFriendsCard(
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                   onClick = { viewModel.rejectFriendRequest(req) },
+                  enabled = !isBusy,
                   shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.weight(1f).height(48.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                  modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
-                  Text("Recusar", color = UberColors.ErrorRed)
+                  Text("Recusar", color = UberColors.ErrorRed, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                   onClick = { viewModel.acceptFriendRequest(req) },
+                  enabled = !isBusy,
                   colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
                   shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.weight(1.3f).height(48.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                  modifier = Modifier.weight(1.3f).heightIn(min = 48.dp),
                 ) {
-                  Text("Aceitar Amigo")
+                  if (isBusy) {
+                    CircularProgressIndicator(color = UberColors.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                  } else {
+                    Text("Aceitar Amigo", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  }
                 }
               }
             }
@@ -356,11 +599,13 @@ fun SuperAdminAuthorizeDriversCard(
         enabled = !uiState.isSavingAuthorizedDriver,
         colors = ButtonDefaults.buttonColors(containerColor = UberColors.UberBlue, contentColor = UberColors.White),
         shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_authorize_driver_button"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_authorize_driver_button"),
       ) {
         Text(
           if (uiState.isSavingAuthorizedDriver) "Autorizando..." else "Autorizar Motorista",
           style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
         )
       }
 

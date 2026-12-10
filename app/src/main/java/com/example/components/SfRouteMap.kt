@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -188,7 +190,20 @@ fun SfRouteMap(
       SimpleDateFormat("h:mm", Locale.US).format(cal.time)
     }
 
-  BoxWithConstraints(modifier = modifier.fillMaxSize().background(UberColors.MapLand)) {
+  BoxWithConstraints(
+    modifier =
+      modifier
+        .fillMaxSize()
+        .background(UberColors.MapLand)
+        .pointerInput(Unit) {
+          awaitPointerEventScope {
+            while (true) {
+              val event = awaitPointerEvent(PointerEventPass.Main)
+              event.changes.forEach { it.consume() }
+            }
+          }
+        },
+  ) {
     val totalW = with(density) { maxWidth.toPx() }
     val totalH = with(density) { maxHeight.toPx() }
     val sheetPx = with(density) { bottomSheetHeightDp.toPx() }

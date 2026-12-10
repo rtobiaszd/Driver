@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.components.DriverAvatar
 import com.example.model.ActiveSheetModal
 import com.example.model.MainTab
@@ -68,6 +70,7 @@ fun AccountScreen(
     if (uiState.isAuthorizedDriver) {
       add(AccountRowItem("Painel do Motorista", "Abrir mapa do motorista, aprovar amigos e configurações", Icons.Filled.DirectionsCar))
     }
+    add(AccountRowItem("Verificar Atualizações", "Versão v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", Icons.Filled.SystemUpdate))
     add(AccountRowItem("Sair da Conta Google", "Encerrar sessão atual no aparelho", Icons.Filled.Logout))
   }
 
@@ -141,6 +144,18 @@ fun AccountScreen(
         )
       }
 
+      if (uiState.updateStatusNotice != null) {
+        Spacer(Modifier.height(12.dp))
+        Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+          Text(
+            text = uiState.updateStatusNotice,
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.UberBlue,
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
+
       Spacer(Modifier.height(18.dp))
     }
 
@@ -154,6 +169,7 @@ fun AccountScreen(
               when (row.title) {
                 "Motoristas Amigos / QR Code" -> viewModel.openModal(ActiveSheetModal.ManageFriends)
                 "Painel do Motorista" -> viewModel.chooseDriverMode()
+                "Verificar Atualizações" -> viewModel.checkForAppUpdate(manual = true)
                 "Sair da Conta Google" -> onSignOutClick()
                 else -> viewModel.openModal(ActiveSheetModal.AccountRowDetail(row.title, row.detail))
               }

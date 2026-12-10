@@ -2,14 +2,18 @@ package com.example
 
 import android.app.Application
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
@@ -25,6 +29,9 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -32,6 +39,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +81,7 @@ import com.example.model.DriverTab
 import com.example.model.MainTab
 import com.example.model.RidePhase
 import com.example.model.UserRole
+import com.example.service.DriverOnlineService
 import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.theme.UberTheme
@@ -89,6 +98,10 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+      setShowWhenLocked(true)
+      setTurnScreenOn(true)
+    }
     deepLinkCodeState.value = extractDriverCode(intent)
     RideAlertNotifier.ensureChannel(this)
     enableEdgeToEdge(
@@ -219,6 +232,7 @@ fun AuthGateRoot(deepLinkCode: String) {
         onSignOutClick = {
           scope.launch {
             RideAlertNotifier.stopAlert(context)
+            DriverOnlineService.stop(context)
             DriverPreferences.saveAppMode(context, null)
             GoogleAuthManager.signOut(context)
             currentUser = null
@@ -305,11 +319,11 @@ fun UberRootApp(
     }
     UserRole.Client -> {
       Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-          containerColor = UberColors.White,
-          contentWindowInsets = WindowInsets.navigationBars,
-          bottomBar = {
-            if (uiState.ridePhase == RidePhase.None) {
+        if (uiState.ridePhase == RidePhase.None) {
+          Scaffold(
+            containerColor = UberColors.White,
+            contentWindowInsets = WindowInsets.navigationBars,
+            bottomBar = {
               NavigationBar(
                 containerColor = UberColors.White,
                 tonalElevation = 0.dp,
@@ -353,15 +367,15 @@ fun UberRootApp(
                   )
                 }
               }
-            }
-          },
-        ) { innerPadding ->
-          Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            when (uiState.activeTab) {
-              MainTab.Home -> HomeScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
-              MainTab.Services -> ServicesScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
-              MainTab.Activity -> ActivityScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
-              MainTab.Account -> AccountScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding, onSignOutClick = onSignOutClick)
+            },
+          ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+              when (uiState.activeTab) {
+                MainTab.Home -> HomeScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
+                MainTab.Services -> ServicesScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
+                MainTab.Activity -> ActivityScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
+                MainTab.Account -> AccountScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding, onSignOutClick = onSignOutClick)
+              }
             }
           }
         }
@@ -373,5 +387,49 @@ fun UberRootApp(
         UberModalHost(uiState = uiState, viewModel = viewModel)
       }
     }
+  }
+
+  val pendingUpdate = uiState.availableAppUpdate
+  if (pendingUpdate != null && uiState.incomingRidePopup == null) {
+    AlertDialog(
+      onDismissRequest = { viewModel.dismissUpdatePrompt() },
+      containerColor = UberColors.White,
+      title = {
+        Text(
+          text = "Nova atualização v${pendingUpdate.versionName}",
+          color = UberColors.Black,
+          fontWeight = FontWeight.Bold,
+        )
+      },
+      text = {
+        Column {
+          Text(
+            text = "Origem: ${pendingUpdate.sourceLabel}",
+            style = MaterialTheme.typography.labelMedium,
+            color = UberColors.UberBlue,
+          )
+          Spacer(Modifier.height(6.dp))
+          Text(
+            text = pendingUpdate.releaseNotes.ifBlank { "Nova versão disponível para instalação." },
+            style = MaterialTheme.typography.bodyMedium,
+            color = UberColors.SecondaryText,
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = { viewModel.downloadAndInstallUpdate() },
+          colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+          modifier = Modifier.testTag("confirm_auto_update_button"),
+        ) {
+          Text("Atualizar Agora")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { viewModel.dismissUpdatePrompt() }) {
+          Text("Depois", color = UberColors.Black)
+        }
+      },
+    )
   }
 }

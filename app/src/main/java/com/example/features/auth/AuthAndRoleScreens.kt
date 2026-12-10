@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Logout
@@ -53,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.components.QrCodeScannerDialog
@@ -241,6 +244,30 @@ fun ClientFriendGateScreen(
           }
         }
       }
+
+      if (uiState.firebaseSyncError != null) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+          color = UberColors.ErrorRed.copy(alpha = 0.12f),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = uiState.firebaseSyncError,
+              style = MaterialTheme.typography.bodySmall,
+              color = UberColors.ErrorRed,
+              modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { viewModel.clearFirebaseError() }, modifier = Modifier.size(36.dp)) {
+              Icon(Icons.Filled.Close, contentDescription = "Fechar", tint = UberColors.ErrorRed, modifier = Modifier.size(16.dp))
+            }
+          }
+        }
+      }
     }
 
     // Card 1: QR Scanner + Code Validation
@@ -305,17 +332,19 @@ fun ClientFriendGateScreen(
             onClick = { viewModel.validateDriverCodeOrQr(codeInput, fromQr = false) },
             enabled = !uiState.isLinkingDriver,
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("validate_driver_code_button"),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("validate_driver_code_button"),
           ) {
             if (uiState.isLinkingDriver) {
               CircularProgressIndicator(color = UberColors.Black, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
             } else {
-              Text("Validar Código", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
+              Text("Validar Código", style = MaterialTheme.typography.titleMedium, color = UberColors.Black, maxLines = 1)
             }
           }
 
           val validated = uiState.validatedDriverForCode
           if (validated != null) {
+            val validatedRateStr = String.format(Locale("pt", "BR"), "%.2f", validated.pricePerKm)
             Spacer(Modifier.height(12.dp))
             Surface(color = UberColors.White, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
               Column(modifier = Modifier.padding(14.dp)) {
@@ -325,7 +354,7 @@ fun ClientFriendGateScreen(
                   Text("Motorista validado: ${validated.name}", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
                 }
                 Text(
-                  text = "${validated.vehicleModel} · Placa ${validated.plate} · Cód: ${validated.inviteCode}",
+                  text = "${validated.vehicleModel} · Placa ${validated.plate} · R$ $validatedRateStr/km",
                   style = MaterialTheme.typography.bodySmall,
                   color = UberColors.SecondaryText,
                 )
@@ -334,11 +363,12 @@ fun ClientFriendGateScreen(
                   onClick = { viewModel.sendFriendRequest(validated, addedVia = uiState.validatedAddedVia) },
                   colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
                   shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.fillMaxWidth().height(48.dp).testTag("confirm_add_friend_button"),
+                  contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                  modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("confirm_add_friend_button"),
                 ) {
                   Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                   Spacer(Modifier.width(8.dp))
-                  Text("Adicionar como Amigo", style = MaterialTheme.typography.labelLarge)
+                  Text("Adicionar como Amigo", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
               }
             }
@@ -405,6 +435,7 @@ fun ClientFriendGateScreen(
       items(sortedNearbyDrivers, key = { it.driverId }) { drv ->
         val distKm = Routes.distanceKm(uiState.userCurrentCoordinate, LatLng(drv.lat, drv.lon))
         val distLabel = String.format(Locale("pt", "BR"), "%.1f km", distKm)
+        val rateLabel = String.format(Locale("pt", "BR"), "%.2f", drv.pricePerKm)
         val existingFriendship = uiState.passengerFriendships.firstOrNull { it.driverId == drv.driverId }
 
         Surface(
@@ -420,7 +451,7 @@ fun ClientFriendGateScreen(
             Column(modifier = Modifier.weight(1f)) {
               Text(drv.name, style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
               Text(
-                text = "${drv.vehicleModel} · ${drv.plate} · $distLabel",
+                text = "${drv.vehicleModel} · ${drv.plate} · $distLabel · R$ $rateLabel/km",
                 style = MaterialTheme.typography.bodySmall,
                 color = UberColors.SecondaryText,
               )
@@ -452,11 +483,13 @@ fun ClientFriendGateScreen(
                   onClick = { viewModel.sendFriendRequest(drv, addedVia = "nearby") },
                   colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
                   shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.height(48.dp).testTag("add_nearby_friend_${drv.driverId}"),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("add_nearby_friend_${drv.driverId}"),
                 ) {
                   Text(
-                    text = if (existingFriendship?.status == "rejected") "Reenviar" else "Adicionar Amigo",
+                    text = if (existingFriendship?.status == "rejected") "Reenviar" else "Adicionar",
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    maxLines = 1,
                   )
                 }
               }

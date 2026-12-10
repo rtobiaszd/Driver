@@ -85,6 +85,7 @@ data class DriverInfo(
   val plate: String,
   val isTopRated: Boolean,
   val usesMarcusPhoto: Boolean,
+  val pricePerKm: Double = 2.80,
 )
 
 data class RideProduct(
