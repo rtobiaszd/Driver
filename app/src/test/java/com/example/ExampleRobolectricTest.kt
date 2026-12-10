@@ -6,6 +6,7 @@ import com.example.data.Routes
 import com.example.model.DriverTab
 import com.example.model.MainTab
 import com.example.model.RidePhase
+import com.example.model.UserRole
 import com.example.viewmodel.UberViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -286,6 +287,20 @@ class ExampleRobolectricTest {
 
     vm.authorizeDriverByAdmin("novo@gmail.com", "5541999990000")
     assertEquals("Apenas o administrador principal pode autorizar motoristas.", vm.uiState.value.adminAuthNotice)
+  }
+
+  @Test
+  fun `client nearby drivers tab and driver plan purchase work as expected`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = UberViewModel(app, userEmail = "cliente@gmail.com", initialPreLoginRole = "client")
+    assertEquals(UserRole.Client, vm.uiState.value.userRole)
+
+    vm.selectTab(MainTab.NearbyDrivers)
+    assertEquals(MainTab.NearbyDrivers, vm.uiState.value.activeTab)
+
+    vm.purchaseDriverPlan()
+    assertTrue(vm.uiState.value.isAuthorizedDriver)
+    assertEquals(UserRole.DriverAdmin, vm.uiState.value.userRole)
   }
 
   @Test

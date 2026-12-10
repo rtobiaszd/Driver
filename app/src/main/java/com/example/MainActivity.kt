@@ -77,6 +77,7 @@ import com.example.features.auth.ClientFriendGateScreen
 import com.example.features.auth.GoogleSignInScreen
 import com.example.features.driver.DriverAdminScreen
 import com.example.features.home.HomeScreen
+import com.example.features.home.NearbyDriversScreen
 import com.example.features.ride.RideFlowOverlay
 import com.example.features.services.ServicesScreen
 import com.example.firebase.GoogleAuthManager
@@ -360,6 +361,7 @@ fun UberRootApp(
                 val items =
                   listOf(
                     Triple(MainTab.Home, Brand.Copy.TAB_HOME, Pair(Icons.Filled.Home, Icons.Outlined.Home)),
+                    Triple(MainTab.NearbyDrivers, "Próximos", Pair(Icons.Filled.Group, Icons.Outlined.Group)),
                     Triple(MainTab.Services, Brand.Copy.TAB_SERVICES, Pair(Icons.Filled.Apps, Icons.Outlined.Apps)),
                     Triple(MainTab.Activity, Brand.Copy.TAB_ACTIVITY, Pair(Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong)),
                     Triple(MainTab.Account, Brand.Copy.TAB_ACCOUNT, Pair(Icons.Filled.Person, Icons.Outlined.Person)),
@@ -401,6 +403,7 @@ fun UberRootApp(
             Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
               when (uiState.activeTab) {
                 MainTab.Home -> HomeScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
+                MainTab.NearbyDrivers -> NearbyDriversScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
                 MainTab.Services -> ServicesScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
                 MainTab.Activity -> ActivityScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
                 MainTab.Account -> AccountScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding, onSignOutClick = onSignOutClick)

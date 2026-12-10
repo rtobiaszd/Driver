@@ -9,6 +9,7 @@ enum class UserRole {
 
 enum class MainTab {
   Home,
+  NearbyDrivers,
   Services,
   Activity,
   Account,
@@ -157,6 +158,7 @@ sealed interface ActiveSheetModal {
   data object AddDriver : ActiveSheetModal
   data object AddRide : ActiveSheetModal
   data object ManageFriends : ActiveSheetModal
+  data object BecomeDriverCheckout : ActiveSheetModal
 }
 
 data class WhatsAppRideRequest(

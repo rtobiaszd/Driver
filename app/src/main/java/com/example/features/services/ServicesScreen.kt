@@ -102,7 +102,9 @@ fun ServicesScreen(
             .background(UberColors.SelectedRow)
             .clickable {
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              if (svc.opensRideFlow) viewModel.openWhereTo()
+              if (svc.id == "svc_become_driver") {
+                viewModel.openModal(ActiveSheetModal.BecomeDriverCheckout)
+              } else if (svc.opensRideFlow) viewModel.openWhereTo()
               else viewModel.openModal(ActiveSheetModal.ServiceDetail(svc))
             }
             .padding(14.dp)

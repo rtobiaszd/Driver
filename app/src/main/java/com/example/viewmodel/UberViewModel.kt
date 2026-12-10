@@ -1142,6 +1142,33 @@ class UberViewModel @JvmOverloads constructor(
     syncDriverOnlineService()
   }
 
+  fun purchaseDriverPlan() {
+    _uiState.update { state ->
+      state.copy(
+        isAuthorizedDriver = true,
+        userRole = UserRole.DriverAdmin,
+        activeModal = ActiveSheetModal.None,
+        rideStatusNotice = "Plano mensal de R$ 50/mês ativado com sucesso! Bem-vindo ao modo motorista.",
+      )
+    }
+    DriverPreferences.saveAppMode(getApplication(), "driver")
+    syncDriverOnlineService()
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        try {
+          repository.saveUserProfile(
+            uid = uid,
+            displayName = _uiState.value.rider.name,
+            phone = _uiState.value.rider.phone,
+            role = "driver",
+            linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
+          )
+        } catch (_: Exception) {}
+      }
+    }
+  }
+
   fun updateRiderProfile(name: String, email: String, phone: String) {
     _uiState.update { state ->
       state.copy(

@@ -96,6 +96,7 @@ object Fixtures {
   val services: List<ServiceTile> =
     listOf(
       ServiceTile("svc_ride", "Corrida", "Viagem direta com seu motorista", null, ServiceIconKey.Ride, true),
+      ServiceTile("svc_become_driver", "Ser Motorista", "Plano mensal R$ 50/mês para rodar", "Novo", ServiceIconKey.TwoWheels, false),
     )
 
   val contacts: List<ContactPerson> = emptyList()
