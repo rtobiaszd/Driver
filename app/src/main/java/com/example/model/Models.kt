@@ -15,6 +15,11 @@ enum class MainTab {
   Account,
 }
 
+enum class DispatchMode {
+  SingleFriend,
+  AllFriends,
+}
+
 enum class DriverTab {
   MapHome,
   Rides,

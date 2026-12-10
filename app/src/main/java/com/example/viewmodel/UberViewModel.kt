@@ -25,6 +25,7 @@ import com.example.service.DriverOnlineService
 import com.example.model.ActiveSheetModal
 import com.example.model.ChatMessage
 import com.example.model.ContactPerson
+import com.example.model.DispatchMode
 import com.example.model.DriverInfo
 import com.example.model.DriverTab
 import com.example.model.LatLng
@@ -138,6 +139,7 @@ data class UberUiState(
   val drivers: List<DriverInfo> = emptyList(),
   val driverWhatsAppNumber: String = "",
   val requiresAcceptedFriendGate: Boolean = false,
+  val dispatchMode: DispatchMode = DispatchMode.SingleFriend,
 ) {
   val selectedProduct: RideProduct
     get() = products.firstOrNull { it.id == selectedProductId } ?: products.first()
@@ -1132,6 +1134,10 @@ class UberViewModel @JvmOverloads constructor(
 
   fun selectTab(tab: MainTab) {
     _uiState.update { it.copy(activeTab = tab) }
+  }
+
+  fun setDispatchMode(mode: DispatchMode) {
+    _uiState.update { it.copy(dispatchMode = mode) }
   }
 
   fun setUserRole(role: UserRole) {

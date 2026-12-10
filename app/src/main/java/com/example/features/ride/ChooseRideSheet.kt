@@ -266,6 +266,36 @@ fun ChooseRideSheet(
         }
       }
 
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        val isAll = uiState.dispatchMode == com.example.model.DispatchMode.AllFriends
+        Surface(
+          color = if (isAll) UberColors.Black else UberColors.SelectedRow,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { viewModel.setDispatchMode(if (isAll) com.example.model.DispatchMode.SingleFriend else com.example.model.DispatchMode.AllFriends) }
+            .testTag("choose_ride_dispatch_toggle"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+          ) {
+            Text(
+              text = if (isAll) "📢 Chamar: Todos os Motoristas Amigos" else "👤 Chamar: 1 Amigo Selecionado",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = if (isAll) UberColors.White else UberColors.Black,
+            )
+          }
+        }
+      }
+
       Button(
         onClick = {
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
