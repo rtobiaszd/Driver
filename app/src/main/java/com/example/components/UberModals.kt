@@ -638,14 +638,13 @@ private fun AddRideSheet(viewModel: UberViewModel) {
 
 @Composable
 private fun BecomeDriverCheckoutSheet(viewModel: UberViewModel) {
-  var paymentMethod by remember { mutableStateOf("pix") }
   val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
   val pixKey = "00020126580014br.gov.bcb.pix0136ubertinho-driver-plan@pix.com.br5204000053039865802BR5925Ubertinho Servicos LTDA6009SAO PAULO62070503***63041A1B"
 
   Column(modifier = Modifier.fillMaxWidth()) {
-    Text("Ser Motorista Ubertinho", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+    Text("Ser Motorista (30 Dias)", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
     Spacer(Modifier.height(6.dp))
-    Text("Assine o plano mensal por apenas R$ 50,00/mês para cadastrar seu veículo, definir seu preço por km e começar a rodar sem taxas de comissão.", style = MaterialTheme.typography.bodyMedium, color = UberColors.SecondaryText)
+    Text("Pague via PIX R$ 50,00 para liberar 30 dias como motorista. Após 30 dias, caso não renove, o perfil retornará para passageiro automaticamente.", style = MaterialTheme.typography.bodyMedium, color = UberColors.SecondaryText)
     Spacer(Modifier.height(16.dp))
 
     Surface(
@@ -654,65 +653,30 @@ private fun BecomeDriverCheckoutSheet(viewModel: UberViewModel) {
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(modifier = Modifier.padding(16.dp)) {
-        Text("Plano Mensal Motorista", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Plano Motorista (30 Dias)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
-        Text("R$ 50,00 / mês · Acesso ilimitado à plataforma de motoristas", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+        Text("R$ 50,00 / 30 dias · Sem taxas de comissão", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
       }
     }
 
-    Spacer(Modifier.height(14.dp))
-    Text("Forma de Pagamento", style = MaterialTheme.typography.labelLarge)
+    Spacer(Modifier.height(16.dp))
+    Text("Pagamento Exclusivo via PIX", style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(8.dp))
 
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      OutlinedButton(
-        onClick = { paymentMethod = "pix" },
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.weight(1f).height(48.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (paymentMethod == "pix") UberColors.Black else UberColors.Divider),
-      ) {
-        Text("PIX (Instantâneo)", color = UberColors.Black)
-      }
-      OutlinedButton(
-        onClick = { paymentMethod = "card" },
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.weight(1f).height(48.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (paymentMethod == "card") UberColors.Black else UberColors.Divider),
-      ) {
-        Text("Cartão de Crédito", color = UberColors.Black)
+    Text("Chave PIX Copia e Cola:", style = MaterialTheme.typography.labelMedium, color = UberColors.SecondaryText)
+    Spacer(Modifier.height(4.dp))
+    Surface(
+      color = UberColors.SelectedRow,
+      shape = RoundedCornerShape(10.dp),
+      modifier = Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(pixKey)) },
+    ) {
+      Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(pixKey, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.weight(1f))
+        Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar", tint = UberColors.Black, modifier = Modifier.size(18.dp))
       }
     }
-
-    Spacer(Modifier.height(14.dp))
-    if (paymentMethod == "pix") {
-      Text("Chave PIX Copia e Cola:", style = MaterialTheme.typography.labelMedium, color = UberColors.SecondaryText)
-      Spacer(Modifier.height(4.dp))
-      Surface(
-        color = UberColors.SelectedRow,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(pixKey)) },
-      ) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(pixKey, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.weight(1f))
-          Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar", tint = UberColors.Black, modifier = Modifier.size(18.dp))
-        }
-      }
-      Spacer(Modifier.height(4.dp))
-      Text("Toque para copiar a chave PIX ou clique no botão abaixo para confirmar o pagamento de teste de R$ 50,00.", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
-    } else {
-      OutlinedTextField(
-        value = "4532 •••• •••• 8821",
-        onValueChange = {},
-        label = { Text("Número do Cartão") },
-        readOnly = true,
-        modifier = Modifier.fillMaxWidth(),
-      )
-      Spacer(Modifier.height(8.dp))
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(value = "12/28", onValueChange = {}, label = { Text("Validade") }, readOnly = true, modifier = Modifier.weight(1f))
-        OutlinedTextField(value = "384", onValueChange = {}, label = { Text("CVV") }, readOnly = true, modifier = Modifier.weight(1f))
-      }
-    }
+    Spacer(Modifier.height(4.dp))
+    Text("Toque para copiar a chave PIX. Após efetuar o pagamento, clique no botão abaixo para liberar seus 30 dias como motorista.", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
 
     Spacer(Modifier.height(20.dp))
     Button(
@@ -721,7 +685,7 @@ private fun BecomeDriverCheckoutSheet(viewModel: UberViewModel) {
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirm_become_driver_button"),
     ) {
-      Text("Pagar R$ 50,00 e Ativar Conta de Motorista", style = MaterialTheme.typography.labelLarge)
+      Text("Já Paguei via PIX - Liberar 30 Dias", style = MaterialTheme.typography.labelLarge)
     }
   }
 }

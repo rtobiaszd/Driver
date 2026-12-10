@@ -169,7 +169,10 @@ data class UberUiState(
   val filteredPlaces: List<Place>
     get() {
       val q = searchQuery.trim()
-      if (q.isEmpty()) return places
+      if (q.isEmpty()) {
+        val typedOrRecent = places.filter { it.isRecent }
+        return if (typedOrRecent.isNotEmpty()) typedOrRecent else places
+      }
       val localMatched = places.filter {
         it.name.contains(q, ignoreCase = true) || it.address.contains(q, ignoreCase = true)
       }
@@ -199,13 +202,13 @@ class UberViewModel @JvmOverloads constructor(
   private val savedPhone = DriverPreferences.getDriverPhone(application)
   private val savedLinkedDriverId = DriverPreferences.getLinkedDriverId(application)
 
+  private val isPlanActive = isAdminUser || DriverPreferences.isDriverPlanActive(application)
+
   private val initialDriverAuthorized =
-    if (repository != null) isAdminUser else (isAdminUser || initialPreLoginRole == "driver")
+    if (repository != null) isPlanActive else (isPlanActive || initialPreLoginRole == "driver")
 
   private val initialRole =
-    if (repository == null && initialPreLoginRole == "driver") {
-      UserRole.DriverAdmin
-    } else if (repository != null && isAdminUser && savedMode == "driver") {
+    if ((repository == null && initialPreLoginRole == "driver") || (isPlanActive && savedMode == "driver")) {
       UserRole.DriverAdmin
     } else {
       UserRole.Client
@@ -1143,12 +1146,14 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun purchaseDriverPlan() {
+    val expiresAt = System.currentTimeMillis() + 30L * 24 * 3600 * 1000L
+    DriverPreferences.setDriverPlanExpiresAt(getApplication(), expiresAt)
     _uiState.update { state ->
       state.copy(
         isAuthorizedDriver = true,
         userRole = UserRole.DriverAdmin,
         activeModal = ActiveSheetModal.None,
-        rideStatusNotice = "Plano mensal de R$ 50/mês ativado com sucesso! Bem-vindo ao modo motorista.",
+        rideStatusNotice = "PIX confirmado! 30 dias como motorista liberados com sucesso.",
       )
     }
     DriverPreferences.saveAppMode(getApplication(), "driver")
@@ -1474,9 +1479,18 @@ class UberViewModel @JvmOverloads constructor(
     val route = Routes.routeForDestination(place.id, place.coordinate, origin)
     val ratePerKm = _uiState.value.linkedDriver?.pricePerKm ?: _uiState.value.selectedProduct.driver.pricePerKm
     val estimatedBrl = Routes.estimateFareBrl(origin, place.coordinate, ratePerKm)
+    val recentPlace = place.copy(isRecent = true)
     _uiState.update { state ->
+      val existing = state.places.toMutableList()
+      val idx = existing.indexOfFirst { it.id == recentPlace.id }
+      if (idx >= 0) {
+        existing[idx] = recentPlace
+      } else {
+        existing.add(0, recentPlace)
+      }
       state.copy(
-        selectedDestination = place,
+        selectedDestination = recentPlace,
+        places = existing,
         activeRoutePoints = route,
         products = state.products.map { it.copy(priceUsd = estimatedBrl) },
         ridePhase = RidePhase.ChooseRide,

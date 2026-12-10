@@ -17,6 +17,19 @@ object DriverPreferences {
   private const val KEY_PRICE_PER_KM = "driver_price_per_km"
   private const val KEY_APK_DOWNLOAD_URL = "driver_apk_download_url"
   private const val KEY_HIDE_DRIVER_EARNINGS = "driver_hide_earnings"
+  private const val KEY_DRIVER_PLAN_EXPIRES_AT = "driver_plan_expires_at"
+
+  fun getDriverPlanExpiresAt(context: Context): Long {
+    return getPrefs(context).getLong(KEY_DRIVER_PLAN_EXPIRES_AT, 0L)
+  }
+
+  fun setDriverPlanExpiresAt(context: Context, expiresAt: Long) {
+    getPrefs(context).edit().putLong(KEY_DRIVER_PLAN_EXPIRES_AT, expiresAt).apply()
+  }
+
+  fun isDriverPlanActive(context: Context): Boolean {
+    return System.currentTimeMillis() < getDriverPlanExpiresAt(context)
+  }
 
   fun isDriverEarningsHidden(context: Context): Boolean {
     return getPrefs(context).getBoolean(KEY_HIDE_DRIVER_EARNINGS, false)
