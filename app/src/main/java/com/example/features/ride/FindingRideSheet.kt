@@ -26,10 +26,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.theme.Brand
 import com.example.theme.UberColors
+import com.example.viewmodel.UberUiState
 import com.example.viewmodel.UberViewModel
 
 @Composable
-fun FindingRideSheet(viewModel: UberViewModel) {
+fun FindingRideSheet(uiState: UberUiState, viewModel: UberViewModel) {
+  val driver = uiState.selectedProduct.driver
   val transition = rememberInfiniteTransition(label = "finding_bar")
   val sweepProgress by
     transition.animateFloat(
@@ -58,13 +60,13 @@ fun FindingRideSheet(viewModel: UberViewModel) {
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
       Text(
-        text = Brand.Copy.LOOKING_FOR_DRIVERS,
+        text = "Chamando ${driver.name}...",
         style = MaterialTheme.typography.headlineSmall,
         color = UberColors.Black,
       )
       Spacer(Modifier.height(6.dp))
       Text(
-        text = Brand.Copy.LOOKING_SUBTITLE,
+        text = "${driver.vehicleModel} (${driver.plate}) · Conectando com a motorista",
         style = MaterialTheme.typography.bodyMedium,
         color = UberColors.SecondaryText,
       )

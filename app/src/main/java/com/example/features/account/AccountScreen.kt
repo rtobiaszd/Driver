@@ -65,12 +65,12 @@ fun AccountScreen(
 ) {
   val rows =
     listOf(
-      AccountRowItem("Saved places", "Home: 742 Dolores St · Work: 505 Howard St", Icons.Filled.Bookmark),
-      AccountRowItem("Family", "Manage family profiles & shared payment methods", Icons.Filled.Group),
-      AccountRowItem("Messages", "Promotions, trip receipts, and safety updates", Icons.Filled.MailOutline),
-      AccountRowItem("Privacy", "Location sharing and data preferences for Mia Chen", Icons.Filled.Lock),
-      AccountRowItem("Settings", "San Francisco · US Units · Notifications enabled", Icons.Filled.Settings),
-      AccountRowItem("Legal", "Terms of Service, Privacy Notice, and Licenses", Icons.Filled.Gavel),
+      AccountRowItem("Locais Salvos", "Praia de Caiobá · Centro de Matinhos", Icons.Filled.Bookmark),
+      AccountRowItem("Família", "Perfis familiares e corridas em Matinhos", Icons.Filled.Group),
+      AccountRowItem("Mensagens", "Recibos de corridas e avisos do Ubertinho", Icons.Filled.MailOutline),
+      AccountRowItem("Privacidade", "Preferências de localização para ${uiState.rider.name}", Icons.Filled.Lock),
+      AccountRowItem("Configurações", "Matinhos - PR · Notificações ativas", Icons.Filled.Settings),
+      AccountRowItem("Termos e Regras", "Termos de uso do Ubertinho Matinhos", Icons.Filled.Gavel),
     )
 
   LazyColumn(

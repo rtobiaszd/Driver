@@ -136,7 +136,7 @@ fun RideFlowOverlay(
           when (targetPhase) {
             RidePhase.ChooseRide -> ChooseRideSheet(uiState = uiState, viewModel = viewModel)
             RidePhase.ConfirmPickup -> ConfirmPickupSheet(uiState = uiState, viewModel = viewModel)
-            RidePhase.FindingRide -> FindingRideSheet(viewModel = viewModel)
+            RidePhase.FindingRide -> FindingRideSheet(uiState = uiState, viewModel = viewModel)
             RidePhase.DriverArriving -> DriverArrivingSheet(uiState = uiState, viewModel = viewModel)
             RidePhase.OnTrip -> OnTripSheet(uiState = uiState, viewModel = viewModel)
             else -> Unit

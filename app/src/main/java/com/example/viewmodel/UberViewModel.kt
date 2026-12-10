@@ -1,9 +1,11 @@
 package com.example.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDataSource
 import com.example.data.DemoScript
+import com.example.data.DriverPreferences
 import com.example.data.FixtureDataSource
 import com.example.data.Routes
 import com.example.model.ActiveSheetModal
@@ -64,10 +66,7 @@ data class UberUiState(
   val userRole: UserRole = UserRole.DriverAdmin,
   val drivers: List<DriverInfo> = listOf(Fixtures.driverSabrina),
   val driverWhatsAppNumber: String = "5541999990191",
-  val whatsAppRequests: List<WhatsAppRideRequest> = listOf(
-    WhatsAppRideRequest("wa_1", "João Silva", "(41) 98888-1234", "Praia de Caiobá", "Centro de Matinhos", "R$ 15,00", "Há 2 min"),
-    WhatsAppRideRequest("wa_2", "Mariana Souza", "(41) 97777-5678", "UFPR Litoral", "Praia Brava", "R$ 20,00", "Há 5 min"),
-  ),
+  val whatsAppRequests: List<WhatsAppRideRequest> = emptyList(),
 ) {
   val selectedProduct: RideProduct
     get() = products.firstOrNull { it.id == selectedProductId } ?: products.first()
@@ -96,27 +95,28 @@ data class UberUiState(
 }
 
 class UberViewModel(
+  application: Application,
   private val dataSource: AppDataSource = FixtureDataSource(),
-) : ViewModel() {
+) : AndroidViewModel(application) {
+
+  private val initialDriver = DriverPreferences.getDriverInfo(application)
+  private val initialPhone = DriverPreferences.getDriverPhone(application)
 
   private val _uiState =
     MutableStateFlow(
       UberUiState(
         rider = dataSource.getRider(),
         places = dataSource.getPlaces(),
-        products = dataSource.getProducts(),
+        products = dataSource.getProducts().map { prod ->
+          prod.copy(driver = initialDriver, blurb = "${initialDriver.vehicleModel} · Sem taxas")
+        },
         pastTrips = dataSource.getPastTrips(),
         services = dataSource.getServices(),
         contacts = dataSource.getContacts(),
-        chatMessages =
-          listOf(
-            ChatMessage(
-              id = "m_init",
-              text = "On my way to Dolores St & 19th St!",
-              fromRider = false,
-              timeLabel = "Now",
-            ),
-          ),
+        chatMessages = emptyList(),
+        drivers = listOf(initialDriver),
+        driverWhatsAppNumber = initialPhone,
+        whatsAppRequests = emptyList(),
       ),
     )
   val uiState: StateFlow<UberUiState> = _uiState.asStateFlow()
@@ -141,8 +141,43 @@ class UberViewModel(
     }
   }
 
+  fun updateDriverProfile(name: String, phone: String, vehicle: String, plate: String) {
+    val cleanPhone = phone.filter { it.isDigit() }
+    DriverPreferences.saveDriver(getApplication(), name, cleanPhone, vehicle, plate)
+    val updatedDriver = DriverPreferences.getDriverInfo(getApplication())
+    _uiState.update { state ->
+      val updatedProducts = state.products.map { prod ->
+        prod.copy(
+          driver = updatedDriver,
+          blurb = "${updatedDriver.vehicleModel} · Sem taxas",
+        )
+      }
+      state.copy(
+        driverWhatsAppNumber = cleanPhone,
+        drivers = listOf(updatedDriver) + state.drivers.filter { it.id != updatedDriver.id },
+        products = updatedProducts,
+      )
+    }
+  }
+
   fun updateDriverWhatsApp(number: String) {
-    _uiState.update { it.copy(driverWhatsAppNumber = number.filter { ch -> ch.isDigit() }) }
+    val clean = number.filter { it.isDigit() }
+    val current = _uiState.value.selectedProduct.driver
+    DriverPreferences.saveDriver(getApplication(), current.name, clean, current.vehicleModel, current.plate)
+    _uiState.update { it.copy(driverWhatsAppNumber = clean) }
+  }
+
+  fun simulateTestWhatsAppRequest() {
+    val testRequest = WhatsAppRideRequest(
+      id = "wa_${System.currentTimeMillis()}",
+      passengerName = "Passageiro Teste",
+      passengerPhone = "(41) 99123-4567",
+      origin = "Praia de Caiobá",
+      destination = "Centro de Matinhos",
+      priceFormatted = "R$ 15,00",
+      timeLabel = "Agora",
+    )
+    _uiState.update { it.copy(whatsAppRequests = it.whatsAppRequests + testRequest) }
   }
 
   fun acceptWhatsAppRequest(request: WhatsAppRideRequest) {

@@ -105,6 +105,8 @@ fun DriverAdminScreen(
     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
   ) {
     item {
+      val activeDriver = uiState.selectedProduct.driver
+
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -118,7 +120,7 @@ fun DriverAdminScreen(
           )
           Spacer(Modifier.height(2.dp))
           Text(
-            text = "Modo Motorista · Sabrina (Kwid BDB3C56)",
+            text = "Modo Motorista · ${activeDriver.name} (${activeDriver.vehicleModel} · ${activeDriver.plate})",
             style = MaterialTheme.typography.bodyMedium,
             color = UberColors.SecondaryText,
           )
@@ -182,7 +184,7 @@ fun DriverAdminScreen(
 
           Spacer(Modifier.height(10.dp))
           Text(
-            text = "Transfira o arquivo instalador (.apk) via Bluetooth direto para o celular do cliente. O cliente abre o app já configurado com o seu WhatsApp e solicita corridas direto para você sem cadastro!",
+            text = "Transfira o arquivo instalador (.apk) via Bluetooth direto para o celular do passageiro. O app já vai pré-configurado com seu WhatsApp (${uiState.driverWhatsAppNumber}) para receber as corridas sem cadastro!",
             style = MaterialTheme.typography.bodySmall,
             color = UberColors.Black,
           )
@@ -203,7 +205,7 @@ fun DriverAdminScreen(
 
       Spacer(Modifier.height(14.dp))
 
-      // WhatsApp Synchronization Card
+      // Driver Profile & WhatsApp Configuration Card
       Surface(
         color = UberColors.SelectedRow,
         shape = RoundedCornerShape(16.dp),
@@ -213,36 +215,96 @@ fun DriverAdminScreen(
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = UberColors.EcoGreen, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("WhatsApp do Motorista Sincronizado", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
+            Text("Configurações do Motorista & WhatsApp", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
           }
           Spacer(Modifier.height(4.dp))
           Text(
-            text = "O app do cliente enviará as solicitações em segundo plano para este número:",
+            text = "Configure seu nome, veículo e WhatsApp que receberá os pedidos dos passageiros:",
             style = MaterialTheme.typography.bodySmall,
             color = UberColors.SecondaryText,
           )
-          Spacer(Modifier.height(10.dp))
-          var waNumberInput by remember { mutableStateOf(uiState.driverWhatsAppNumber) }
-          Row(
+          Spacer(Modifier.height(12.dp))
+
+          var driverNameInput by remember(activeDriver.name) { mutableStateOf(activeDriver.name) }
+          var waNumberInput by remember(uiState.driverWhatsAppNumber) { mutableStateOf(uiState.driverWhatsAppNumber) }
+          var vehicleInput by remember(activeDriver.vehicleModel) { mutableStateOf(activeDriver.vehicleModel) }
+          var plateInput by remember(activeDriver.plate) { mutableStateOf(activeDriver.plate) }
+          var saveSuccessMsg by remember { mutableStateOf<String?>(null) }
+
+          OutlinedTextField(
+            value = driverNameInput,
+            onValueChange = {
+              driverNameInput = it
+              saveSuccessMsg = null
+            },
+            label = { Text("Nome do Motorista") },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
+          )
+          Spacer(Modifier.height(8.dp))
+
+          OutlinedTextField(
+            value = waNumberInput,
+            onValueChange = {
+              waNumberInput = it
+              saveSuccessMsg = null
+            },
+            label = { Text("WhatsApp (com DDD, ex: 5541999990191)") },
+            placeholder = { Text("5541999990191") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          Spacer(Modifier.height(8.dp))
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-              value = waNumberInput,
-              onValueChange = { waNumberInput = it },
-              placeholder = { Text("5541999990191") },
+              value = vehicleInput,
+              onValueChange = {
+                vehicleInput = it
+                saveSuccessMsg = null
+              },
+              label = { Text("Veículo") },
               singleLine = true,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1.3f),
             )
-            Button(
-              onClick = { viewModel.updateDriverWhatsApp(waNumberInput) },
-              colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
-              shape = RoundedCornerShape(8.dp),
-              modifier = Modifier.height(52.dp),
-            ) {
-              Text("Salvar")
-            }
+            OutlinedTextField(
+              value = plateInput,
+              onValueChange = {
+                plateInput = it
+                saveSuccessMsg = null
+              },
+              label = { Text("Placa") },
+              singleLine = true,
+              modifier = Modifier.weight(0.9f),
+            )
+          }
+
+          if (saveSuccessMsg != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+              text = saveSuccessMsg!!,
+              style = MaterialTheme.typography.bodySmall,
+              color = UberColors.EcoGreen,
+            )
+          }
+
+          Spacer(Modifier.height(12.dp))
+          Button(
+            onClick = {
+              val cleanPhone = waNumberInput.filter { it.isDigit() }
+              viewModel.updateDriverProfile(
+                name = driverNameInput.ifBlank { "Motorista" },
+                phone = cleanPhone,
+                vehicle = vehicleInput.ifBlank { "Carro" },
+                plate = plateInput.ifBlank { "---" },
+              )
+              saveSuccessMsg = "✓ Salvo! WhatsApp Ativo: $cleanPhone (${driverNameInput})"
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+          ) {
+            Text("Salvar Dados do Motorista & WhatsApp", style = MaterialTheme.typography.labelLarge)
           }
         }
       }
@@ -284,6 +346,39 @@ fun DriverAdminScreen(
         color = UberColors.Black,
       )
       Spacer(Modifier.height(10.dp))
+    }
+
+    if (uiState.whatsAppRequests.isEmpty()) {
+      item {
+        Surface(
+          color = UberColors.SelectedRow,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+          Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+              text = "Nenhuma corrida pendente",
+              style = MaterialTheme.typography.titleMedium,
+              color = UberColors.Black,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+              text = "Quando um passageiro solicitar uma corrida via WhatsApp, o pedido aparecerá aqui com origem, destino e valor para você aceitar.",
+              style = MaterialTheme.typography.bodySmall,
+              color = UberColors.SecondaryText,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+              onClick = { viewModel.simulateTestWhatsAppRequest() },
+              colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+              shape = RoundedCornerShape(8.dp),
+              modifier = Modifier.height(38.dp),
+            ) {
+              Text("🧪 Simular Pedido de Teste", style = MaterialTheme.typography.labelMedium)
+            }
+          }
+        }
+      }
     }
 
     items(uiState.whatsAppRequests, key = { it.id }) { wa ->

@@ -26,7 +26,8 @@ class ExampleRobolectricTest {
 
   @Test
   fun `ride flow transitions from home to rate and back`() {
-    val vm = UberViewModel()
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = UberViewModel(app)
     assertEquals(MainTab.Home, vm.uiState.value.activeTab)
     assertEquals(RidePhase.None, vm.uiState.value.ridePhase)
 

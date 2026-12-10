@@ -54,6 +54,8 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
       )
     }
     Spacer(Modifier.height(14.dp))
+    val driver = uiState.selectedProduct.driver
+
     Text(
       text = Brand.Copy.CONFIRM_PICKUP_TITLE,
       style = MaterialTheme.typography.headlineSmall,
@@ -61,7 +63,7 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
     )
     Spacer(Modifier.height(6.dp))
     Text(
-      text = "Enviar pedido para o WhatsApp da Sabrina (Kwid BDB3C56)",
+      text = "Enviar pedido para o WhatsApp de ${driver.name} (${driver.vehicleModel} · ${driver.plate})",
       style = MaterialTheme.typography.bodyLarge,
       color = UberColors.SecondaryText,
     )
@@ -82,7 +84,7 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
           "📞 Celular: ${rider.phone}\n" +
           "📍 Destino: $destName ($destAddr)\n" +
           "💰 Valor: $price (Pix na hora / Sem taxas)\n\n" +
-          "Favor confirmar corrida no Kwid BDB3C56!"
+          "Favor confirmar corrida no ${driver.vehicleModel} (${driver.plate})!"
 
         try {
           val url = "https://api.whatsapp.com/send?phone=${uiState.driverWhatsAppNumber}&text=${URLEncoder.encode(message, "UTF-8")}"
@@ -98,8 +100,14 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().height(54.dp).testTag("confirm_pickup_button"),
     ) {
-      Text("Chamar via WhatsApp (Sabrina)", style = MaterialTheme.typography.titleMedium)
+      Text("Chamar via WhatsApp (${driver.name})", style = MaterialTheme.typography.titleMedium)
     }
+    Spacer(Modifier.height(6.dp))
+    Text(
+      text = "WhatsApp do motorista: ${uiState.driverWhatsAppNumber}",
+      style = MaterialTheme.typography.bodySmall,
+      color = UberColors.SecondaryText,
+    )
     Spacer(Modifier.height(8.dp))
   }
 }
