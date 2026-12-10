@@ -1,7 +1,6 @@
 package com.example.features.ride
 
 import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,11 +31,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,14 +58,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
+import com.example.data.LocationService
 import com.example.model.ActiveSheetModal
 import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
 import com.example.viewmodel.UberViewModel
+import kotlin.math.roundToInt
 
 @Composable
 fun WhereToScreen(
@@ -82,17 +86,32 @@ fun WhereToScreen(
     }
   }
 
-  LaunchedEffect(Unit) {
-    val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    if (fineGranted || coarseGranted) {
-      if (!uiState.hasRealGpsLocation) {
-        viewModel.fetchDeviceLocation(context)
-      }
+  fun requestFreshGps() {
+    if (LocationService.hasLocationPermission(context)) {
+      viewModel.fetchDeviceLocation(context)
+    } else {
+      locationPermissionLauncher.launch(
+        arrayOf(
+          Manifest.permission.ACCESS_FINE_LOCATION,
+          Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+      )
     }
   }
 
-  BackHandler { viewModel.goBackFromRideStep() }
+  LaunchedEffect(Unit) {
+    if (LocationService.hasLocationPermission(context) && !uiState.hasRealGpsLocation) {
+      viewModel.fetchDeviceLocation(context)
+    }
+  }
+
+  BackHandler {
+    if (uiState.isEditingPickup) {
+      viewModel.toggleEditPickup(false)
+    } else {
+      viewModel.goBackFromRideStep()
+    }
+  }
 
   Column(
     modifier =
@@ -176,7 +195,7 @@ fun WhereToScreen(
           modifier =
             Modifier
               .width(1.5.dp)
-              .height(if (uiState.stops.isEmpty()) 34.dp else (34 + uiState.stops.size * 44).dp)
+              .height(if (uiState.stops.isEmpty()) 44.dp else (44 + uiState.stops.size * 44).dp)
               .background(UberColors.Black),
         )
         Box(
@@ -193,40 +212,140 @@ fun WhereToScreen(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        // Current location (interactive GPS chip)
-        Row(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .height(42.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(UberColors.SelectedRow)
-              .clickable {
-                locationPermissionLauncher.launch(
-                  arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
+        // Pickup location row: live GPS button + exact coordinates + optional street/number edit
+        if (uiState.isEditingPickup) {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(UberColors.SelectedRow)
+                .border(1.5.dp, UberColors.UberBlue, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            BasicTextField(
+              value = uiState.pickupSearchQuery,
+              onValueChange = { viewModel.updatePickupSearchQuery(it) },
+              singleLine = true,
+              textStyle = MaterialTheme.typography.bodyMedium.copy(color = UberColors.Black, fontWeight = FontWeight.Medium),
+              cursorBrush = SolidColor(UberColors.UberBlue),
+              decorationBox = { inner ->
+                if (uiState.pickupSearchQuery.isEmpty()) {
+                  Text(
+                    "Digite rua e número de embarque...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = UberColors.SecondaryText,
                   )
-                )
-                viewModel.fetchDeviceLocation(context)
+                }
+                inner()
+              },
+              modifier = Modifier.weight(1f).testTag("where_to_pickup_search_input"),
+            )
+            Surface(
+              color = UberColors.UberBlue,
+              shape = RoundedCornerShape(8.dp),
+              modifier =
+                Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { requestFreshGps() }
+                  .testTag("where_to_get_gps_button"),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(Icons.Filled.MyLocation, contentDescription = "Obter GPS", tint = UberColors.White, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("GPS", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = UberColors.White)
               }
-              .padding(horizontal = 12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(
-            imageVector = Icons.Filled.MyLocation,
-            contentDescription = null,
-            tint = UberColors.UberBlue,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(Modifier.width(8.dp))
-          Text(
-            text = uiState.userCurrentLocationName,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = UberColors.Black,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-          )
+            }
+            Spacer(Modifier.width(4.dp))
+            Icon(
+              imageVector = Icons.Filled.Close,
+              contentDescription = "Cancelar edição de embarque",
+              tint = UberColors.SecondaryText,
+              modifier = Modifier.size(20.dp).clickable { viewModel.toggleEditPickup(false) },
+            )
+          }
+        } else {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(UberColors.SelectedRow)
+                .clickable { requestFreshGps() }
+                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                .testTag("where_to_gps_chip"),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            if (uiState.isFetchingGps) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = UberColors.UberBlue,
+              )
+            } else {
+              Icon(
+                imageVector = Icons.Filled.MyLocation,
+                contentDescription = "Obter GPS",
+                tint = UberColors.UberBlue,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = uiState.userCurrentLocationName,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = UberColors.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              if (uiState.userCurrentCoordsLabel.isNotBlank()) {
+                val accSuffix = uiState.userCurrentAccuracyMeters?.let { " (±${it.roundToInt()}m)" }.orEmpty()
+                val prefix = if (uiState.hasRealGpsLocation) "GPS exato" else "Ponto"
+                Text(
+                  text = "$prefix: ${uiState.userCurrentCoordsLabel}$accSuffix",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = UberColors.UberBlue,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+            Spacer(Modifier.width(6.dp))
+            Surface(
+              color = UberColors.UberBlue,
+              shape = RoundedCornerShape(8.dp),
+              modifier =
+                Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { requestFreshGps() }
+                  .testTag("where_to_get_gps_button"),
+            ) {
+              Text(
+                text = if (uiState.isFetchingGps) "..." else "Obter GPS",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = UberColors.White,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+              )
+            }
+            IconButton(
+              onClick = { viewModel.toggleEditPickup(true) },
+              modifier = Modifier.size(34.dp).testTag("where_to_edit_pickup_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Edit,
+                contentDescription = "Digitar endereço de embarque",
+                tint = UberColors.Black,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+          }
         }
 
         // Optional intermediate stops
@@ -324,13 +443,22 @@ fun WhereToScreen(
       }
     }
 
-    if (uiState.isSearchingPublicApi) {
+    if (uiState.gpsErrorNotice != null) {
+      Text(
+        text = uiState.gpsErrorNotice,
+        style = MaterialTheme.typography.bodySmall,
+        color = UberColors.ErrorRed,
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+      )
+    }
+
+    if (uiState.isSearchingPublicApi || uiState.isSearchingPickupApi) {
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = "🌐 Consultando API pública (OpenStreetMap / Matinhos)...",
+          text = "Consultando endereços próximos...",
           style = MaterialTheme.typography.bodySmall,
           color = UberColors.SecondaryText,
         )
@@ -339,35 +467,45 @@ fun WhereToScreen(
 
     Spacer(Modifier.height(10.dp))
 
-    // Matinhos Quick Destination Chips
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      val caioba = uiState.places.firstOrNull { it.id == "caioba" }
-      val centro = uiState.places.firstOrNull { it.id == "centro_matinhos" }
-      val florida = uiState.places.firstOrNull { it.id == "balneario_florida" }
+    if (!uiState.isEditingPickup) {
+      // Matinhos Quick Destination Chips
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        val caioba = uiState.places.firstOrNull { it.id == "caioba" }
+        val centro = uiState.places.firstOrNull { it.id == "centro_matinhos" }
+        val florida = uiState.places.firstOrNull { it.id == "balneario_florida" }
 
-      SavedChip("Praia de Caiobá", Icons.Filled.LocationOn) {
-        if (caioba != null) viewModel.selectDestination(caioba)
+        SavedChip("Praia de Caiobá", Icons.Filled.LocationOn) {
+          if (caioba != null) viewModel.selectDestination(caioba)
+        }
+        SavedChip("Centro", Icons.Filled.LocationOn) {
+          if (centro != null) viewModel.selectDestination(centro)
+        }
+        SavedChip("Balneário Flórida", Icons.Filled.LocationOn) {
+          if (florida != null) viewModel.selectDestination(florida)
+        }
       }
-      SavedChip("Centro", Icons.Filled.LocationOn) {
-        if (centro != null) viewModel.selectDestination(centro)
-      }
-      SavedChip("Balneário Flórida", Icons.Filled.LocationOn) {
-        if (florida != null) viewModel.selectDestination(florida)
-      }
+      Spacer(Modifier.height(12.dp))
+    } else {
+      Text(
+        text = "Selecione o ponto de partida exato ou toque em GPS:",
+        style = MaterialTheme.typography.labelMedium,
+        color = UberColors.UberBlue,
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+      )
     }
 
-    Spacer(Modifier.height(12.dp))
     HorizontalDivider(color = UberColors.Divider)
 
-    // 8 SF places filtered live as user types
+    val listPlaces = if (uiState.isEditingPickup) uiState.pickupSearchResults else uiState.filteredPlaces
+
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
       contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
     ) {
-      items(uiState.filteredPlaces, key = { it.id }) { place ->
+      items(listPlaces, key = { it.id }) { place ->
         Row(
           modifier =
             Modifier
@@ -375,7 +513,11 @@ fun WhereToScreen(
               .clip(RoundedCornerShape(12.dp))
               .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                viewModel.selectDestination(place)
+                if (uiState.isEditingPickup) {
+                  viewModel.selectPickupPlace(place)
+                } else {
+                  viewModel.selectDestination(place)
+                }
               }
               .padding(vertical = 12.dp, horizontal = 4.dp)
               .testTag("place_result_${place.id}"),
@@ -386,9 +528,9 @@ fun WhereToScreen(
             contentAlignment = Alignment.Center,
           ) {
             Icon(
-              imageVector = if (place.isRecent) Icons.Filled.Schedule else Icons.Filled.LocationOn,
+              imageVector = if (place.isRecent && !uiState.isEditingPickup) Icons.Filled.Schedule else Icons.Filled.LocationOn,
               contentDescription = null,
-              tint = UberColors.Black,
+              tint = if (uiState.isEditingPickup) UberColors.UberBlue else UberColors.Black,
               modifier = Modifier.size(20.dp),
             )
           }

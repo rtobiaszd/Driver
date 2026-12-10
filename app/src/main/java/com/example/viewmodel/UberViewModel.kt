@@ -52,9 +52,17 @@ data class UberUiState(
   val places: List<Place> = emptyList(),
   val apiSearchResults: List<Place> = emptyList(),
   val isSearchingPublicApi: Boolean = false,
-  val userCurrentLocationName: String = "Localização atual (Toque para GPS)",
+  val userCurrentLocationName: String = "Localização atual (Toque para obter GPS)",
   val userCurrentCoordinate: LatLng = Routes.doloresPickup,
+  val userCurrentCoordsLabel: String = "",
+  val userCurrentAccuracyMeters: Float? = null,
   val hasRealGpsLocation: Boolean = false,
+  val isFetchingGps: Boolean = false,
+  val gpsErrorNotice: String? = null,
+  val isEditingPickup: Boolean = false,
+  val pickupSearchQuery: String = "",
+  val pickupSearchResults: List<Place> = emptyList(),
+  val isSearchingPickupApi: Boolean = false,
   val searchQuery: String = "",
   val stops: List<String> = emptyList(),
   val pickupTimeLabel: String = Brand.Copy.NOW,
@@ -236,6 +244,8 @@ class UberViewModel @JvmOverloads constructor(
   private var flowJob: Job? = null
   private var hookJob: Job? = null
   private var searchJob: Job? = null
+  private var pickupSearchJob: Job? = null
+  private var gpsFetchJob: Job? = null
   private var userProfileJob: Job? = null
   private var authDriverJob: Job? = null
   private var adminDriversListJob: Job? = null
@@ -982,31 +992,137 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun fetchDeviceLocation(context: Context) {
-    viewModelScope.launch {
-      _uiState.update { it.copy(userCurrentLocationName = "Obtendo GPS...") }
-      val gpsCoord = LocationService.getCurrentLocation(context)
-      if (gpsCoord != null) {
-        val addressName = LocationService.reverseGeocode(gpsCoord.lat, gpsCoord.lon)
-        _uiState.update { state ->
-          state.copy(
-            userCurrentCoordinate = gpsCoord,
-            userCurrentLocationName = addressName.ifBlank { "Sua localização atual (GPS)" },
-            hasRealGpsLocation = true,
-          )
-        }
+    if (!LocationService.hasLocationPermission(context)) {
+      _uiState.update { state ->
+        state.copy(
+          isFetchingGps = false,
+          gpsErrorNotice = "Permissão de localização necessária para obter GPS.",
+        )
+      }
+      return
+    }
+    gpsFetchJob?.cancel()
+    gpsFetchJob = viewModelScope.launch {
+      _uiState.update {
+        it.copy(
+          isFetchingGps = true,
+          gpsErrorNotice = null,
+          userCurrentLocationName = "Obtendo coordenadas GPS...",
+        )
+      }
+      val gpsResult = LocationService.getCurrentLocationDetails(context)
+      if (gpsResult != null) {
+        val gpsCoord = gpsResult.coordinate
+        val coordsText = LocationService.formatCoordinates(gpsCoord.lat, gpsCoord.lon)
+        applyPickupCoordinateAndRecalculate(
+          coord = gpsCoord,
+          displayName = "GPS: $coordsText",
+          accuracyMeters = gpsResult.accuracyMeters,
+          isRealGps = true,
+        )
         val uid = userId
         if (repository != null && uid != null && _uiState.value.isAuthorizedDriver && _uiState.value.myDriverProfile != null) {
           repository.updateDriverLocation(uid, gpsCoord.lat, gpsCoord.lon)
         }
+        val reverseResult = LocationService.reverseGeocodeWithDetails(context, gpsCoord.lat, gpsCoord.lon)
+        _uiState.update { state ->
+          // Keep exact GPS coordinate untouched; update only the human-readable address label
+          if (state.userCurrentCoordinate == gpsCoord && state.hasRealGpsLocation) {
+            state.copy(
+              userCurrentLocationName = reverseResult.displayAddress.ifBlank { "GPS: $coordsText" },
+              userCurrentCoordsLabel = coordsText,
+              isFetchingGps = false,
+            )
+          } else {
+            state.copy(isFetchingGps = false)
+          }
+        }
       } else {
         _uiState.update { state ->
           state.copy(
-            userCurrentLocationName = "Matinhos - PR (Ative o GPS para precisão)",
-            hasRealGpsLocation = false,
+            isFetchingGps = false,
+            userCurrentLocationName = if (state.hasRealGpsLocation) state.userCurrentLocationName else "GPS indisponível (use Editar ou ative o GPS)",
+            gpsErrorNotice = "Não foi possível obter o GPS exato. Verifique se o GPS do aparelho está ligado.",
           )
         }
       }
     }
+  }
+
+  private fun applyPickupCoordinateAndRecalculate(
+    coord: LatLng,
+    displayName: String,
+    accuracyMeters: Float?,
+    isRealGps: Boolean,
+  ) {
+    _uiState.update { state ->
+      val dest = state.selectedDestination
+      val updatedRoute = if (dest != null) {
+        Routes.routeForDestination(dest.id, dest.coordinate, coord)
+      } else {
+        state.activeRoutePoints
+      }
+      val ratePerKm = state.linkedDriver?.pricePerKm ?: state.selectedProduct.driver.pricePerKm
+      val updatedProducts = if (dest != null) {
+        val estimatedBrl = Routes.estimateFareBrl(coord, dest.coordinate, ratePerKm)
+        state.products.map { it.copy(priceUsd = estimatedBrl) }
+      } else {
+        state.products
+      }
+      state.copy(
+        userCurrentCoordinate = coord,
+        userCurrentLocationName = displayName,
+        userCurrentCoordsLabel = LocationService.formatCoordinates(coord.lat, coord.lon),
+        userCurrentAccuracyMeters = accuracyMeters,
+        hasRealGpsLocation = isRealGps,
+        isFetchingGps = false,
+        gpsErrorNotice = null,
+        isEditingPickup = false,
+        pickupSearchQuery = "",
+        pickupSearchResults = emptyList(),
+        isSearchingPickupApi = false,
+        activeRoutePoints = updatedRoute,
+        products = updatedProducts,
+      )
+    }
+  }
+
+  fun toggleEditPickup(editing: Boolean) {
+    _uiState.update {
+      it.copy(
+        isEditingPickup = editing,
+        pickupSearchQuery = if (editing) "" else it.pickupSearchQuery,
+        pickupSearchResults = if (editing) emptyList() else it.pickupSearchResults,
+        isSearchingPickupApi = false,
+      )
+    }
+  }
+
+  fun updatePickupSearchQuery(query: String) {
+    _uiState.update { it.copy(pickupSearchQuery = query) }
+    pickupSearchJob?.cancel()
+    val q = query.trim()
+    if (q.length < 2) {
+      _uiState.update { it.copy(pickupSearchResults = emptyList(), isSearchingPickupApi = false) }
+      return
+    }
+    pickupSearchJob = viewModelScope.launch {
+      _uiState.update { it.copy(isSearchingPickupApi = true) }
+      delay(350L)
+      val bias = _uiState.value.userCurrentCoordinate
+      val results = LocationService.searchAddresses(q, biasCoord = bias)
+      _uiState.update { it.copy(pickupSearchResults = results, isSearchingPickupApi = false) }
+    }
+  }
+
+  fun selectPickupPlace(place: Place) {
+    pickupSearchJob?.cancel()
+    applyPickupCoordinateAndRecalculate(
+      coord = place.coordinate,
+      displayName = place.name.ifBlank { place.address },
+      accuracyMeters = null,
+      isRealGps = false,
+    )
   }
 
   fun selectTab(tab: MainTab) {
@@ -1252,7 +1368,8 @@ class UberViewModel @JvmOverloads constructor(
     searchJob = viewModelScope.launch {
       _uiState.update { it.copy(isSearchingPublicApi = true) }
       delay(350L)
-      val results = LocationService.searchAddresses(q)
+      val bias = _uiState.value.userCurrentCoordinate
+      val results = LocationService.searchAddresses(q, biasCoord = bias)
       _uiState.update { it.copy(apiSearchResults = results, isSearchingPublicApi = false) }
     }
   }
@@ -1274,6 +1391,10 @@ class UberViewModel @JvmOverloads constructor(
         searchQuery = initialQuery,
         apiSearchResults = emptyList(),
         isSearchingPublicApi = false,
+        isEditingPickup = false,
+        pickupSearchQuery = "",
+        pickupSearchResults = emptyList(),
+        isSearchingPickupApi = false,
         activeModal = ActiveSheetModal.None,
         rideStatusNotice = null,
       )
@@ -1433,6 +1554,10 @@ class UberViewModel @JvmOverloads constructor(
     }
 
     val dest = state.selectedDestination
+    val coordsLabel = LocationService.formatCoordinates(state.userCurrentCoordinate.lat, state.userCurrentCoordinate.lon)
+    val originDisplay = state.userCurrentLocationName
+      .takeIf { it.isNotBlank() && !it.startsWith("Obtendo") && !it.startsWith("GPS indisponível") }
+      ?: "GPS: $coordsLabel"
     val ride = FirestoreRide(
       passengerId = uid,
       passengerName = state.rider.name.ifBlank { "Cliente" },
@@ -1440,7 +1565,7 @@ class UberViewModel @JvmOverloads constructor(
       driverId = targetDriver.driverId,
       driverName = targetDriver.name,
       vehicleLabel = "${targetDriver.vehicleModel} · ${targetDriver.plate}",
-      originName = state.userCurrentLocationName.ifBlank { "Matinhos - PR" },
+      originName = originDisplay,
       originLat = state.userCurrentCoordinate.lat,
       originLon = state.userCurrentCoordinate.lon,
       destinationName = dest?.name ?: "Matinhos",

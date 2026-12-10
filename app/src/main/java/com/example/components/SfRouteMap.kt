@@ -125,6 +125,7 @@ fun SfRouteMap(
   tripProgress: Float,
   bottomSheetHeightDp: Dp,
   modifier: Modifier = Modifier,
+  pickupLabel: String = Brand.Copy.DOLORES_PICKUP_LABEL,
   driverOnlineRadar: Boolean = false,
   showDriverRoute: Boolean = false,
 ) {
@@ -393,7 +394,7 @@ fun SfRouteMap(
             },
       ) {
         Text(
-          text = Brand.Copy.DOLORES_PICKUP_LABEL,
+          text = pickupLabel,
           style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
           color = UberColors.White,
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -402,7 +403,7 @@ fun SfRouteMap(
     } else if (phase == RidePhase.ChooseRide) {
       // Pickup chip
       MapPinChip(
-        label = Brand.Copy.DOLORES_PICKUP_LABEL,
+        label = pickupLabel,
         etaText = "${driverEtaMinutes}m",
         modifier =
           Modifier.offset {
@@ -426,7 +427,7 @@ fun SfRouteMap(
       )
     } else if (phase == RidePhase.DriverArriving) {
       MapPinChip(
-        label = Brand.Copy.DOLORES_PICKUP_LABEL,
+        label = pickupLabel,
         etaText = if (driverEtaMinutes <= 0) "No local" else "~${driverEtaMinutes} min",
         modifier =
           Modifier.offset {

@@ -195,6 +195,57 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `reverse geocode keeps exact coordinates when house number is missing`() {
+    val withNumber = com.example.data.LocationService.buildReverseGeocodeResult(
+      road = "Av. Atlântica",
+      house = "450",
+      suburb = "Caiobá",
+      city = "Matinhos",
+      fallbackDisplay = "",
+      coords = "-25.825000, -48.531000",
+    )
+    assertTrue(withNumber.hasHouseNumber)
+    assertEquals("Av. Atlântica, 450 · Caiobá - Matinhos", withNumber.displayAddress)
+
+    val withoutNumber = com.example.data.LocationService.buildReverseGeocodeResult(
+      road = "Av. Atlântica",
+      house = "",
+      suburb = "Caiobá",
+      city = "Matinhos",
+      fallbackDisplay = "",
+      coords = "-25.825123, -48.531456",
+    )
+    assertFalse(withoutNumber.hasHouseNumber)
+    assertTrue(withoutNumber.displayAddress.contains("sem nº"))
+    assertTrue(withoutNumber.displayAddress.contains("-25.825123, -48.531456"))
+  }
+
+  @Test
+  fun `selecting custom pickup recalculates active route origin coordinates`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = UberViewModel(app)
+    val destination = vm.uiState.value.places.first { it.id == "caioba" }
+    vm.selectDestination(destination)
+
+    val customCoord = com.example.model.LatLng(-25.812345, -48.549876)
+    val customPickup = com.example.model.Place(
+      id = "custom_pickup",
+      name = "Rua Paraná, 120",
+      address = "Rua Paraná, 120, Centro, Matinhos",
+      coordinate = customCoord,
+      isRecent = false,
+      category = "Endereço",
+      defaultTripMinutes = 12,
+    )
+    vm.selectPickupPlace(customPickup)
+
+    assertEquals(customCoord, vm.uiState.value.userCurrentCoordinate)
+    assertEquals("Rua Paraná, 120", vm.uiState.value.userCurrentLocationName)
+    assertEquals("-25.812345, -48.549876", vm.uiState.value.userCurrentCoordsLabel)
+    assertEquals(customCoord, vm.uiState.value.activeRoutePoints.first())
+  }
+
+  @Test
   fun `launch MainActivity without crash`() {
     val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
     org.junit.Assert.assertNotNull(controller.get())

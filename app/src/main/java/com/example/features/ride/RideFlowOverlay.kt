@@ -74,12 +74,20 @@ fun RideFlowOverlay(
     val estimatedSheetHeightDp =
       when (phase) {
         RidePhase.ChooseRide -> 426.dp
-        RidePhase.ConfirmPickup -> 205.dp
+        RidePhase.ConfirmPickup -> 240.dp
         RidePhase.FindingRide -> 165.dp
         RidePhase.DriverArriving -> if (uiState.driverArrived) 305.dp else 255.dp
         RidePhase.OnTrip -> 240.dp
         else -> 260.dp
       }
+
+    val mapPickupLabel =
+      uiState.userCurrentLocationName
+        .takeIf { it.isNotBlank() && !it.startsWith("Localização atual") && !it.startsWith("Obtendo") && !it.startsWith("GPS indisponível") }
+        ?.substringBefore(" ·")
+        ?.take(26)
+        ?: uiState.userCurrentCoordsLabel.takeIf { it.isNotBlank() }?.let { "GPS: ${it.take(20)}" }
+        ?: "Ponto de Partida"
 
     Box(
       modifier =
@@ -108,6 +116,7 @@ fun RideFlowOverlay(
         approachProgress = uiState.approachProgress,
         tripProgress = uiState.tripProgress,
         bottomSheetHeightDp = estimatedSheetHeightDp,
+        pickupLabel = mapPickupLabel,
       )
 
       // Floating circular back button on top-left
