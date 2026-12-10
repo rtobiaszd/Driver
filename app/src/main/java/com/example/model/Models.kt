@@ -16,6 +16,8 @@ enum class MainTab {
 
 enum class DriverTab {
   MapHome,
+  Rides,
+  Clients,
   Settings,
 }
 

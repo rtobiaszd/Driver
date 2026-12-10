@@ -175,7 +175,7 @@ fun DriverAdminScreen(
   var routePickerRide by remember { mutableStateOf<FirestoreRide?>(null) }
   var inAppRouteRide by remember { mutableStateOf<FirestoreRide?>(null) }
 
-  if (uiState.driverTab == DriverTab.Settings) {
+  if (uiState.driverTab != DriverTab.MapHome) {
     BackHandler { viewModel.selectDriverTab(DriverTab.MapHome) }
   }
 
@@ -188,6 +188,23 @@ fun DriverAdminScreen(
           contentPadding = contentPadding,
           onOpenRoutePicker = { ride -> routePickerRide = ride },
         )
+      DriverTab.Rides ->
+        Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+          DriverRidesScreen(
+            uiState = uiState,
+            viewModel = viewModel,
+            contentPadding = contentPadding,
+            onOpenRoutePicker = { ride -> routePickerRide = ride },
+          )
+        }
+      DriverTab.Clients ->
+        Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+          DriverClientsScreen(
+            uiState = uiState,
+            viewModel = viewModel,
+            contentPadding = contentPadding,
+          )
+        }
       DriverTab.Settings ->
         Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
           DriverSettingsScreen(

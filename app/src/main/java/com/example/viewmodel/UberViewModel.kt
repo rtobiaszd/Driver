@@ -95,6 +95,7 @@ data class UberUiState(
   val userRole: UserRole = UserRole.Client,
   val driverTab: DriverTab = DriverTab.MapHome,
   val isDriverOnline: Boolean = true,
+  val hideDriverEarnings: Boolean = false,
   val incomingRidePopup: FirestoreRide? = null,
   val appModeChosen: Boolean = true,
   val currentUserId: String? = null,
@@ -236,6 +237,7 @@ class UberViewModel @JvmOverloads constructor(
         drivers = if (repository == null && DriverPreferences.hasConfiguredDriver(application)) listOf(savedDriver) else emptyList(),
         driverWhatsAppNumber = savedPhone,
         apkDownloadUrl = DriverPreferences.getApkDownloadUrl(application),
+        hideDriverEarnings = DriverPreferences.isDriverEarningsHidden(application),
         requiresAcceptedFriendGate = (repository != null),
       ),
     )
@@ -1326,6 +1328,12 @@ class UberViewModel @JvmOverloads constructor(
     _uiState.update { it.copy(driverTab = tab) }
   }
 
+  fun toggleHideDriverEarnings() {
+    val next = !_uiState.value.hideDriverEarnings
+    DriverPreferences.setDriverEarningsHidden(getApplication(), next)
+    _uiState.update { it.copy(hideDriverEarnings = next) }
+  }
+
   fun toggleDriverOnline() {
     _uiState.update { state ->
       val next = !state.isDriverOnline
@@ -1817,6 +1825,7 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun addNewDriver(name: String, vehicleModel: String, vehicleColor: String, plate: String, rating: Double) {
+    if (!_uiState.value.isSuperAdmin) return
     updateDriverProfile(name = name, phone = _uiState.value.driverWhatsAppNumber, vehicle = vehicleModel, plate = plate, color = vehicleColor)
     closeModal()
   }

@@ -17,19 +17,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -269,21 +273,45 @@ fun UberRootApp(
             containerColor = UberColors.White,
             tonalElevation = 2.dp,
           ) {
+            val activeRideCount = uiState.liveDriverRides.count { it.status in listOf("pending", "accepted", "arriving", "in_progress") }
+            val pendingFriendsCount = uiState.incomingFriendRequestsForDriver.size
             val driverTabs =
               listOf(
                 Triple(DriverTab.MapHome, "Mapa", Pair(Icons.Filled.Map, Icons.Outlined.Map)),
-                Triple(DriverTab.Settings, "Configurações", Pair(Icons.Filled.Settings, Icons.Outlined.Settings)),
+                Triple(DriverTab.Rides, "Corridas", Pair(Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong)),
+                Triple(DriverTab.Clients, "Amigos", Pair(Icons.Filled.Group, Icons.Outlined.Group)),
+                Triple(DriverTab.Settings, "Config", Pair(Icons.Filled.Settings, Icons.Outlined.Settings)),
               )
             driverTabs.forEach { (tab, label, icons) ->
               val selected = uiState.driverTab == tab
+              val badgeCount = when (tab) {
+                DriverTab.Rides -> activeRideCount
+                DriverTab.Clients -> pendingFriendsCount
+                else -> 0
+              }
               NavigationBarItem(
                 selected = selected,
                 onClick = { viewModel.selectDriverTab(tab) },
                 icon = {
-                  Icon(
-                    imageVector = if (selected) icons.first else icons.second,
-                    contentDescription = label,
-                  )
+                  if (badgeCount > 0) {
+                    BadgedBox(
+                      badge = {
+                        Badge(containerColor = UberColors.UberBlue, contentColor = UberColors.White) {
+                          Text("$badgeCount")
+                        }
+                      },
+                    ) {
+                      Icon(
+                        imageVector = if (selected) icons.first else icons.second,
+                        contentDescription = label,
+                      )
+                    }
+                  } else {
+                    Icon(
+                      imageVector = if (selected) icons.first else icons.second,
+                      contentDescription = label,
+                    )
+                  }
                 },
                 label = {
                   Text(
@@ -292,6 +320,7 @@ fun UberRootApp(
                       fontSize = 11.sp,
                       fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     ),
+                    maxLines = 1,
                   )
                 },
                 colors =
@@ -332,7 +361,7 @@ fun UberRootApp(
                   listOf(
                     Triple(MainTab.Home, Brand.Copy.TAB_HOME, Pair(Icons.Filled.Home, Icons.Outlined.Home)),
                     Triple(MainTab.Services, Brand.Copy.TAB_SERVICES, Pair(Icons.Filled.Apps, Icons.Outlined.Apps)),
-                    Triple(MainTab.Activity, Brand.Copy.TAB_ACTIVITY, Pair(Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong)),
+                    Triple(MainTab.Activity, Brand.Copy.TAB_ACTIVITY, Pair(Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong)),
                     Triple(MainTab.Account, Brand.Copy.TAB_ACCOUNT, Pair(Icons.Filled.Person, Icons.Outlined.Person)),
                   )
                 items.forEach { (tab, label, icons) ->

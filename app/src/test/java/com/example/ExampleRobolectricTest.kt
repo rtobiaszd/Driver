@@ -246,6 +246,49 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `osm tile mercator math computes expected tile indices and zoom`() {
+    val lat = -25.8200
+    val lon = -48.5380
+    val tx = com.example.data.OsmTileCache.lonToTileX(lon, 15)
+    val ty = com.example.data.OsmTileCache.latToTileY(lat, 15)
+    assertEquals(11965, com.example.data.OsmTileCache.floorTile(tx))
+    assertTrue(com.example.data.OsmTileCache.floorTile(ty) in 18800..18900)
+    assertEquals(lon, com.example.data.OsmTileCache.tileXToLon(tx, 15), 1e-4)
+    assertEquals(lat, com.example.data.OsmTileCache.tileYToLat(ty, 15), 1e-4)
+    val zoom = com.example.data.OsmTileCache.computeBestZoom(
+      minLat = -25.825,
+      maxLat = -25.815,
+      minLon = -48.545,
+      maxLon = -48.530,
+      areaWidthPx = 900f,
+      areaHeightPx = 900f,
+      tileSizePx = 512f,
+    )
+    assertTrue(zoom in 10..17)
+  }
+
+  @Test
+  fun `driver earnings hide toggle and super admin restriction work as expected`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = UberViewModel(app, userEmail = "outro@gmail.com", initialPreLoginRole = "driver")
+    assertFalse(vm.uiState.value.isSuperAdmin)
+    assertFalse(vm.uiState.value.hideDriverEarnings)
+
+    vm.toggleHideDriverEarnings()
+    assertTrue(vm.uiState.value.hideDriverEarnings)
+    vm.toggleHideDriverEarnings()
+    assertFalse(vm.uiState.value.hideDriverEarnings)
+
+    vm.selectDriverTab(DriverTab.Rides)
+    assertEquals(DriverTab.Rides, vm.uiState.value.driverTab)
+    vm.selectDriverTab(DriverTab.Clients)
+    assertEquals(DriverTab.Clients, vm.uiState.value.driverTab)
+
+    vm.authorizeDriverByAdmin("novo@gmail.com", "5541999990000")
+    assertEquals("Apenas o administrador principal pode autorizar motoristas.", vm.uiState.value.adminAuthNotice)
+  }
+
+  @Test
   fun `launch MainActivity without crash`() {
     val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
     org.junit.Assert.assertNotNull(controller.get())

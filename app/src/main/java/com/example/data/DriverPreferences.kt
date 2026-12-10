@@ -16,6 +16,15 @@ object DriverPreferences {
   private const val KEY_PLATE = "driver_plate"
   private const val KEY_PRICE_PER_KM = "driver_price_per_km"
   private const val KEY_APK_DOWNLOAD_URL = "driver_apk_download_url"
+  private const val KEY_HIDE_DRIVER_EARNINGS = "driver_hide_earnings"
+
+  fun isDriverEarningsHidden(context: Context): Boolean {
+    return getPrefs(context).getBoolean(KEY_HIDE_DRIVER_EARNINGS, false)
+  }
+
+  fun setDriverEarningsHidden(context: Context, hidden: Boolean) {
+    getPrefs(context).edit().putBoolean(KEY_HIDE_DRIVER_EARNINGS, hidden).apply()
+  }
 
   fun getPrefs(context: Context): SharedPreferences {
     return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

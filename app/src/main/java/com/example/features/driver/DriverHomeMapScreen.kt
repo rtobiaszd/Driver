@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -176,15 +178,30 @@ fun DriverHomeMapScreen(
         color = UberColors.Black,
         shape = RoundedCornerShape(24.dp),
         shadowElevation = 6.dp,
-        modifier = Modifier.testTag("driver_earnings_pill"),
+        modifier =
+          Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .clickable { viewModel.toggleHideDriverEarnings() }
+            .testTag("driver_earnings_pill"),
       ) {
-        Text(
-          text = earningsText,
-          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-          color = UberColors.White,
-          maxLines = 1,
+        Row(
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        )
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = if (uiState.hideDriverEarnings) "R$ ••••" else earningsText,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            color = UberColors.White,
+            maxLines = 1,
+          )
+          Spacer(Modifier.width(6.dp))
+          Icon(
+            imageVector = if (uiState.hideDriverEarnings) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+            contentDescription = if (uiState.hideDriverEarnings) "Mostrar ganhos" else "Esconder ganhos",
+            tint = UberColors.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(16.dp),
+          )
+        }
       }
 
       Surface(

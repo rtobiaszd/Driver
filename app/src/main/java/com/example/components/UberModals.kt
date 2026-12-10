@@ -97,7 +97,7 @@ fun UberModalHost(
         is ActiveSheetModal.ServiceDetail -> ServiceDetailSheet(modal, viewModel)
         is ActiveSheetModal.AccountRowDetail -> AccountDetailSheet(modal, viewModel)
         is ActiveSheetModal.SavedPlaceDetail -> SavedPlaceSheet(modal, viewModel)
-        ActiveSheetModal.AddDriver -> AddDriverSheet(viewModel)
+        ActiveSheetModal.AddDriver -> if (uiState.isSuperAdmin) AddDriverSheet(viewModel)
         ActiveSheetModal.AddRide -> AddRideSheet(viewModel)
         ActiveSheetModal.ManageFriends -> ManageDriverFriendsSheet(uiState, viewModel)
         ActiveSheetModal.None -> Unit
