@@ -6,10 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,7 +102,7 @@ fun UberModalHost(
         ActiveSheetModal.AddDriver -> if (uiState.isSuperAdmin) AddDriverSheet(viewModel)
         ActiveSheetModal.AddRide -> AddRideSheet(viewModel)
         ActiveSheetModal.ManageFriends -> ManageDriverFriendsSheet(uiState, viewModel)
-        ActiveSheetModal.BecomeDriverCheckout -> BecomeDriverCheckoutSheet(viewModel)
+        ActiveSheetModal.BecomeDriverCheckout -> BecomeDriverCheckoutSheet(uiState, viewModel)
         ActiveSheetModal.None -> Unit
       }
     }
@@ -637,55 +639,139 @@ private fun AddRideSheet(viewModel: UberViewModel) {
 }
 
 @Composable
-private fun BecomeDriverCheckoutSheet(viewModel: UberViewModel) {
+private fun BecomeDriverCheckoutSheet(
+  uiState: UberUiState,
+  viewModel: UberViewModel,
+) {
+  val context = androidx.compose.ui.platform.LocalContext.current
   val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-  val pixKey = "00020126580014br.gov.bcb.pix0136ubertinho-driver-plan@pix.com.br5204000053039865802BR5925Ubertinho Servicos LTDA6009SAO PAULO62070503***63041A1B"
+  val pixKey = "r.tobias@hotmail.com.br"
+  var userPhoneInput by remember(uiState.rider.phone) { mutableStateOf(uiState.rider.phone) }
+  var copiedToast by remember { mutableStateOf(false) }
 
   Column(modifier = Modifier.fillMaxWidth()) {
-    Text("Ser Motorista (30 Dias)", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+    Text(
+      text = "Ser Motorista (30 Dias)",
+      style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+    )
     Spacer(Modifier.height(6.dp))
-    Text("Pague via PIX R$ 50,00 para liberar 30 dias como motorista. Após 30 dias, caso não renove, o perfil retornará para passageiro automaticamente.", style = MaterialTheme.typography.bodyMedium, color = UberColors.SecondaryText)
-    Spacer(Modifier.height(16.dp))
+    Text(
+      text = "Plano mensal de R$ 50,00 sem intermediários e sem taxas por corrida. Como não usamos gateway de pagamento, o PIX vai direto ao administrador que confere e libera sua conta no app.",
+      style = MaterialTheme.typography.bodyMedium,
+      color = UberColors.SecondaryText,
+    )
+    Spacer(Modifier.height(14.dp))
 
     Surface(
       color = UberColors.SelectedRow,
       shape = RoundedCornerShape(14.dp),
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Column(modifier = Modifier.padding(16.dp)) {
-        Text("Plano Motorista (30 Dias)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      Column(modifier = Modifier.padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Filled.Check, contentDescription = null, tint = UberColors.EcoGreen, modifier = Modifier.size(20.dp))
+          Spacer(Modifier.width(6.dp))
+          Text("Plano Motorista: R$ 50,00 / 30 dias", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
         Spacer(Modifier.height(4.dp))
-        Text("R$ 50,00 / 30 dias · Sem taxas de comissão", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+        Text("• Rodadas ilimitadas sem taxas de aplicativo\n• Seu valor por km customizado\n• Contato direto com seus clientes amigos", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+      }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Text("Dados para Pagamento PIX", style = MaterialTheme.typography.labelLarge)
+    Spacer(Modifier.height(6.dp))
+
+    Surface(
+      color = UberColors.SelectedRow,
+      shape = RoundedCornerShape(12.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(14.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Chave PIX (E-mail):", style = MaterialTheme.typography.labelSmall, color = UberColors.SecondaryText)
+            Text(pixKey, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = UberColors.Black)
+            Spacer(Modifier.height(2.dp))
+            Text("Titular: Raul Tobias", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+          }
+          Button(
+            onClick = {
+              clipboard.setText(AnnotatedString(pixKey))
+              copiedToast = true
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+          ) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(if (copiedToast) "Copiado!" else "Copiar", style = MaterialTheme.typography.labelMedium)
+          }
+        }
+      }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    OutlinedTextField(
+      value = userPhoneInput,
+      onValueChange = { userPhoneInput = it },
+      label = { Text("Seu WhatsApp com DDD para conferência") },
+      singleLine = true,
+      modifier = Modifier.fillMaxWidth().testTag("become_driver_phone_input"),
+    )
+
+    if (uiState.driverPixRequestNotice != null) {
+      Spacer(Modifier.height(10.dp))
+      Surface(
+        color = UberColors.EcoGreen.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          text = uiState.driverPixRequestNotice,
+          style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+          color = UberColors.EcoGreen,
+          modifier = Modifier.padding(12.dp),
+        )
       }
     }
 
     Spacer(Modifier.height(16.dp))
-    Text("Pagamento Exclusivo via PIX", style = MaterialTheme.typography.labelLarge)
+
+    // WhatsApp receipt button
+    OutlinedButton(
+      onClick = {
+        val userEmail = uiState.rider.email.ifBlank { uiState.currentUserEmail }
+        val userName = uiState.rider.name.ifBlank { "Passageiro" }
+        val msg = "Olá Raul! Realizei o PIX de R$ 50,00 para ativar o plano de motorista Ubertinho (30 dias).\n\n• Minha Conta/E-mail: $userEmail\n• Nome: $userName\n• WhatsApp: $userPhoneInput\n\nSegue em anexo o comprovante para conferência no banco e liberação!"
+        val encoded = java.net.URLEncoder.encode(msg, "UTF-8")
+        val url = "https://api.whatsapp.com/send?text=$encoded"
+        try {
+          context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (_: Exception) {}
+      },
+      shape = RoundedCornerShape(12.dp),
+      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_send_pix_comprovante_whatsapp"),
+    ) {
+      Text("📱 Enviar Comprovante no WhatsApp do Admin", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
+    }
+
     Spacer(Modifier.height(8.dp))
 
-    Text("Chave PIX Copia e Cola:", style = MaterialTheme.typography.labelMedium, color = UberColors.SecondaryText)
-    Spacer(Modifier.height(4.dp))
-    Surface(
-      color = UberColors.SelectedRow,
-      shape = RoundedCornerShape(10.dp),
-      modifier = Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(pixKey)) },
-    ) {
-      Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(pixKey, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.weight(1f))
-        Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar", tint = UberColors.Black, modifier = Modifier.size(18.dp))
-      }
-    }
-    Spacer(Modifier.height(4.dp))
-    Text("Toque para copiar a chave PIX. Após efetuar o pagamento, clique no botão abaixo para liberar seus 30 dias como motorista.", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
-
-    Spacer(Modifier.height(20.dp))
+    // App notification button
     Button(
-      onClick = { viewModel.purchaseDriverPlan() },
+      onClick = { viewModel.requestDriverActivationViaPix(userPhoneInput) },
       colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirm_become_driver_button"),
     ) {
-      Text("Já Paguei via PIX - Liberar 30 Dias", style = MaterialTheme.typography.labelLarge)
+      Text("Já Fiz o PIX - Solicitar Liberação no App", style = MaterialTheme.typography.labelLarge)
     }
   }
 }

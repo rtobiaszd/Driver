@@ -140,6 +140,7 @@ data class UberUiState(
   val driverWhatsAppNumber: String = "",
   val requiresAcceptedFriendGate: Boolean = false,
   val dispatchMode: DispatchMode = DispatchMode.SingleFriend,
+  val driverPixRequestNotice: String? = null,
 ) {
   val selectedProduct: RideProduct
     get() = products.firstOrNull { it.id == selectedProductId } ?: products.first()
@@ -610,7 +611,26 @@ class UberViewModel @JvmOverloads constructor(
       _uiState.update { it.copy(adminAuthNotice = "Apenas o administrador principal pode autorizar motoristas.") }
       return
     }
-    val repo = repository ?: return
+    val normalized = email.trim().lowercase()
+    val cleanPhone = phone.filter { it.isDigit() }
+    val repo = repository
+    if (repo == null) {
+      val fakeAuth = FirestoreAuthorizedDriver(
+        id = normalized,
+        email = normalized,
+        phone = cleanPhone,
+        addedByEmail = UberFirestoreRepository.SUPER_ADMIN_EMAIL,
+        isActive = true,
+      )
+      _uiState.update { state ->
+        val updated = (listOf(fakeAuth) + state.authorizedDriversList.filter { it.email != normalized })
+        state.copy(
+          authorizedDriversList = updated,
+          adminAuthNotice = "✓ PIX confirmado! Motorista $normalized liberado por 30 dias com sucesso.",
+        )
+      }
+      return
+    }
     viewModelScope.launch {
       _uiState.update { it.copy(isSavingAuthorizedDriver = true, adminAuthNotice = null) }
       repo.addAuthorizedDriver(email, phone)
@@ -618,7 +638,7 @@ class UberViewModel @JvmOverloads constructor(
           _uiState.update {
             it.copy(
               isSavingAuthorizedDriver = false,
-              adminAuthNotice = "✓ Motorista ${email.trim().lowercase()} autorizado! Ao entrar com este Google, o painel de motorista será liberado.",
+              adminAuthNotice = "✓ PIX confirmado no banco! Motorista $normalized liberado por 30 dias.",
             )
           }
         }
@@ -1173,6 +1193,43 @@ class UberViewModel @JvmOverloads constructor(
             displayName = _uiState.value.rider.name,
             phone = _uiState.value.rider.phone,
             role = "driver",
+            linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
+          )
+        } catch (_: Exception) {}
+      }
+    }
+  }
+
+  fun requestDriverActivationViaPix(phone: String = "") {
+    if (phone.isNotBlank()) {
+      val cleanPhone = phone.filter { it.isDigit() }
+      _uiState.update { state ->
+        state.copy(
+          rider = state.rider.copy(phone = cleanPhone),
+          driverWhatsAppNumber = cleanPhone,
+        )
+      }
+    }
+    val notice = "✓ Solicitação enviada! O administrador irá conferir o PIX em r.tobias@hotmail.com.br no banco e liberar seus 30 dias de acesso no app."
+    _uiState.update {
+      it.copy(
+        driverPixRequestNotice = notice,
+        rideStatusNotice = notice,
+      )
+    }
+    if (_uiState.value.isSuperAdmin || repository == null) {
+      purchaseDriverPlan()
+      return
+    }
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        try {
+          repository.saveUserProfile(
+            uid = uid,
+            displayName = _uiState.value.rider.name,
+            phone = phone.ifBlank { _uiState.value.rider.phone },
+            role = "passenger_pending_pix",
             linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
           )
         } catch (_: Exception) {}

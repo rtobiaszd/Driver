@@ -536,6 +536,7 @@ fun SuperAdminAuthorizeDriversCard(
 ) {
   if (!uiState.isSuperAdmin) return
 
+  val context = LocalContext.current
   var driverEmailInput by remember { mutableStateOf("") }
   var driverPhoneInput by remember { mutableStateOf("") }
 
@@ -549,14 +550,14 @@ fun SuperAdminAuthorizeDriversCard(
         Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         Text(
-          text = "Admin: Autorizar Novo Motorista",
+          text = "Admin: Conferir PIX e Liberar Motoristas",
           style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
           color = UberColors.Black,
         )
       }
       Spacer(Modifier.height(6.dp))
       Text(
-        text = "Por padrão todos entram como Cliente. Adicione o e-mail Google e WhatsApp para liberar o painel de motorista.",
+        text = "Chave PIX: r.tobias@hotmail.com.br (Raul Tobias)\nConfira o PIX de R$ 50 no seu extrato bancário e libere os 30 dias de acesso de cada motorista.",
         style = MaterialTheme.typography.bodySmall,
         color = UberColors.SecondaryText,
       )
@@ -597,45 +598,94 @@ fun SuperAdminAuthorizeDriversCard(
           }
         },
         enabled = !uiState.isSavingAuthorizedDriver,
-        colors = ButtonDefaults.buttonColors(containerColor = UberColors.UberBlue, contentColor = UberColors.White),
+        colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
         shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_authorize_driver_button"),
       ) {
+        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
-          if (uiState.isSavingAuthorizedDriver) "Autorizando..." else "Autorizar Motorista",
+          if (uiState.isSavingAuthorizedDriver) "Autorizando..." else "Confirmar PIX e Liberar 30 Dias",
           style = MaterialTheme.typography.labelLarge,
           maxLines = 1,
         )
       }
 
       if (uiState.authorizedDriversList.isNotEmpty()) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
-          text = "Motoristas Autorizados (${uiState.authorizedDriversList.size})",
-          style = MaterialTheme.typography.labelLarge,
+          text = "Motoristas Liberados no Sistema (${uiState.authorizedDriversList.size})",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
           color = UberColors.Black,
         )
         Spacer(Modifier.height(6.dp))
         uiState.authorizedDriversList.forEach { authDriver ->
           Surface(
             color = UberColors.White,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(authDriver.email, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = UberColors.Black)
-                Text("Tel: ${authDriver.phone}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
-              }
-              IconButton(
-                onClick = { viewModel.removeAuthorizedDriverByAdmin(authDriver.email) },
-                modifier = Modifier.size(48.dp),
+            Column(modifier = Modifier.padding(12.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
               ) {
-                Icon(Icons.Filled.DeleteOutline, contentDescription = "Remover autorização", tint = UberColors.ErrorRed)
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(authDriver.email, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = UberColors.Black)
+                  Text("WhatsApp: ${authDriver.phone}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+                }
+                Surface(
+                  color = UberColors.EcoGreen.copy(alpha = 0.12f),
+                  shape = RoundedCornerShape(8.dp),
+                ) {
+                  Text(
+                    text = "Ativo · 30 dias",
+                    color = UberColors.EcoGreen,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
+              }
+              Spacer(Modifier.height(8.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                if (authDriver.phone.isNotBlank()) {
+                  OutlinedButton(
+                    onClick = {
+                      val text = "Olá! Seu PIX de R$ 50 para o plano de motorista Ubertinho foi conferido com sucesso e seus 30 dias de acesso foram liberados!"
+                      val encoded = java.net.URLEncoder.encode(text, "UTF-8")
+                      val url = "https://api.whatsapp.com/send?phone=${authDriver.phone}&text=$encoded"
+                      try {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                      } catch (_: Exception) {}
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 36.dp),
+                  ) {
+                    Text("WhatsApp", style = MaterialTheme.typography.labelSmall, color = UberColors.Black)
+                  }
+                  Spacer(Modifier.width(6.dp))
+                }
+                OutlinedButton(
+                  onClick = { viewModel.authorizeDriverByAdmin(authDriver.email, authDriver.phone) },
+                  shape = RoundedCornerShape(8.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                  modifier = Modifier.heightIn(min = 36.dp),
+                ) {
+                  Text("Renovar +30d", style = MaterialTheme.typography.labelSmall, color = UberColors.EcoGreen)
+                }
+                Spacer(Modifier.width(6.dp))
+                IconButton(
+                  onClick = { viewModel.removeAuthorizedDriverByAdmin(authDriver.email) },
+                  modifier = Modifier.size(36.dp),
+                ) {
+                  Icon(Icons.Filled.DeleteOutline, contentDescription = "Remover autorização", tint = UberColors.ErrorRed)
+                }
               }
             }
           }

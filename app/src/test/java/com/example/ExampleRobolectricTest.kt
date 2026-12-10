@@ -298,6 +298,15 @@ class ExampleRobolectricTest {
     vm.selectTab(MainTab.NearbyDrivers)
     assertEquals(MainTab.NearbyDrivers, vm.uiState.value.activeTab)
 
+    vm.requestDriverActivationViaPix("5541988887777")
+    assertTrue(vm.uiState.value.driverPixRequestNotice?.contains("r.tobias@hotmail.com.br") == true)
+
+    val adminVm = UberViewModel(app, userEmail = "sb4fun88@gmail.com")
+    assertTrue(adminVm.uiState.value.isSuperAdmin)
+    adminVm.authorizeDriverByAdmin("motorista@gmail.com", "5541999991234")
+    assertEquals("✓ PIX confirmado! Motorista motorista@gmail.com liberado por 30 dias com sucesso.", adminVm.uiState.value.adminAuthNotice)
+    assertTrue(adminVm.uiState.value.authorizedDriversList.any { it.email == "motorista@gmail.com" })
+
     vm.purchaseDriverPlan()
     assertTrue(vm.uiState.value.isAuthorizedDriver)
     assertEquals(UserRole.DriverAdmin, vm.uiState.value.userRole)
