@@ -94,7 +94,7 @@ data class UberUiState(
     get() = places.filter { it.isRecent }
 }
 
-class UberViewModel(
+class UberViewModel @JvmOverloads constructor(
   application: Application,
   private val dataSource: AppDataSource = FixtureDataSource(),
 ) : AndroidViewModel(application) {

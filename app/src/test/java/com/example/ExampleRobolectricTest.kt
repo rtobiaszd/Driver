@@ -62,4 +62,10 @@ class ExampleRobolectricTest {
     val clamped = Routes.smoothAngleStep(currentDeg = 0f, targetDeg = 90f, maxDeltaDeg = 15f)
     assertTrue(clamped <= 15.01f)
   }
+
+  @Test
+  fun `launch MainActivity without crash`() {
+    val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+    org.junit.Assert.assertNotNull(controller.get())
+  }
 }
