@@ -24,6 +24,13 @@ data class AvailableAppUpdate(
 
 object AppUpdater {
 
+  const val DEFAULT_GITHUB_REPO_URL = "https://github.com/rtobiaszd/Driver"
+  const val DEFAULT_GIT_REPO = "rtobiaszd/Driver"
+  const val DEFAULT_BRANCH = "main"
+  const val DEFAULT_APK_FILENAME = "ubertinho-motorista-cliente.apk"
+  const val DEFAULT_APK_RAW_URL = "https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk"
+  const val DEFAULT_APK_GITHUB_URL = "https://github.com/rtobiaszd/Driver/raw/main/ubertinho-motorista-cliente.apk"
+
   fun parseGitRepoSlug(rawInput: String): String {
     val trimmed = rawInput.trim().removeSuffix("/")
     if (trimmed.isEmpty()) return ""
@@ -83,7 +90,10 @@ object AppUpdater {
   ): AvailableAppUpdate? = withContext(Dispatchers.IO) {
     val candidates = mutableListOf<AvailableAppUpdate>()
 
-    if (firebaseRelease != null && firebaseRelease.apkUrl.isNotBlank()) {
+    val repoSlug = parseGitRepoSlug(firebaseRelease?.gitRepo.orEmpty().ifBlank { DEFAULT_GIT_REPO }).ifBlank { DEFAULT_GIT_REPO }
+    val apkUrl = firebaseRelease?.apkUrl?.trim().takeIf { !it.isNullOrBlank() } ?: DEFAULT_APK_RAW_URL
+
+    if (firebaseRelease != null && firebaseRelease.versionCode > 0) {
       if (isRemoteVersionNewer(
           localVersionCode = localVersionCode,
           localVersionName = localVersionName,
@@ -95,16 +105,15 @@ object AppUpdater {
           AvailableAppUpdate(
             versionCode = firebaseRelease.versionCode.coerceAtLeast(localVersionCode + 1),
             versionName = firebaseRelease.versionName.ifBlank { "Nova Build" },
-            apkUrl = firebaseRelease.apkUrl.trim(),
-            releaseNotes = firebaseRelease.releaseNotes.ifBlank { "Nova versão publicada no Firebase." },
-            sourceLabel = "Firebase",
+            apkUrl = apkUrl,
+            releaseNotes = firebaseRelease.releaseNotes.ifBlank { "Nova versão publicada no GitHub ($repoSlug)." },
+            sourceLabel = "GitHub ($repoSlug)",
             autoDownload = firebaseRelease.autoUpdateEnabled,
           ),
         )
       }
     }
 
-    val repoSlug = parseGitRepoSlug(firebaseRelease?.gitRepo.orEmpty())
     if (repoSlug.isNotBlank()) {
       val gitCandidate = fetchGitHubLatestRelease(repoSlug, firebaseRelease?.autoUpdateEnabled ?: true)
       if (gitCandidate != null &&

@@ -7,9 +7,11 @@ import com.example.model.DriverTab
 import com.example.model.MainTab
 import com.example.model.RidePhase
 import com.example.model.UserRole
+import android.app.Application
 import com.example.viewmodel.UberViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -175,6 +177,24 @@ class ExampleRobolectricTest {
         remoteVersionName = "1.2",
       ),
     )
+  }
+
+  @Test
+  fun `app updater preconfigures rtobiaszd Driver repo and publishNextAppRelease works for super admin`() {
+    assertEquals("rtobiaszd/Driver", com.example.data.AppUpdater.DEFAULT_GIT_REPO)
+    assertEquals("https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk", com.example.data.AppUpdater.DEFAULT_APK_RAW_URL)
+
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val adminVm = UberViewModel(app, userEmail = "sb4fun88@gmail.com")
+    assertTrue(adminVm.uiState.value.isSuperAdmin)
+
+    adminVm.publishNextAppRelease()
+    val release = adminVm.uiState.value.appReleaseConfig
+    assertNotNull(release)
+    assertEquals("rtobiaszd/Driver", release?.gitRepo)
+    assertEquals("https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk", release?.apkUrl)
+    assertTrue((release?.versionCode ?: 0) >= 2)
+    assertTrue(adminVm.uiState.value.updateStatusNotice?.contains("rtobiaszd/Driver") == true)
   }
 
   @Test

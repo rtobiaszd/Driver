@@ -26,6 +26,9 @@ import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -142,6 +145,44 @@ fun AccountScreen(
           modifier = Modifier.weight(1f),
           onClick = { viewModel.selectTab(MainTab.Activity) },
         )
+      }
+
+      if (uiState.availableAppUpdate != null) {
+        Spacer(Modifier.height(12.dp))
+        Surface(
+          color = UberColors.EcoGreen.copy(alpha = 0.12f),
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, UberColors.EcoGreen.copy(alpha = 0.4f)),
+          modifier = Modifier.fillMaxWidth().clickable { viewModel.downloadAndInstallUpdate() }.testTag("account_update_banner"),
+        ) {
+          Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = UberColors.EcoGreen, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Nova versão v${uiState.availableAppUpdate.versionName} pronta!",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = UberColors.Black,
+              )
+              Text(
+                text = "Toque para baixar o APK atualizado do GitHub.",
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.SecondaryText,
+              )
+            }
+            Button(
+              onClick = { viewModel.downloadAndInstallUpdate() },
+              colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+              shape = RoundedCornerShape(8.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+              Text("Atualizar", style = MaterialTheme.typography.labelMedium)
+            }
+          }
+        }
       }
 
       if (uiState.updateStatusNotice != null) {

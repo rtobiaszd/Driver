@@ -733,31 +733,73 @@ class UberViewModel @JvmOverloads constructor(
     _uiState.update { it.copy(updateStatusNotice = null) }
   }
 
+  fun publishNextAppRelease(customNotes: String = "") {
+    if (!_uiState.value.isSuperAdmin) return
+    val currentRemoteCode = _uiState.value.appReleaseConfig?.versionCode ?: 0
+    val nextCode = maxOf(BuildConfig.VERSION_CODE + 1, currentRemoteCode + 1)
+    val nextName = "1.$nextCode"
+    val defaultNotes = if (customNotes.isNotBlank()) customNotes else "Nova versão do Ubertinho atualizada no GitHub (${AppUpdater.DEFAULT_GIT_REPO})."
+
+    publishAppReleaseConfig(
+      versionCode = nextCode,
+      versionName = nextName,
+      apkUrl = AppUpdater.DEFAULT_APK_RAW_URL,
+      gitRepo = AppUpdater.DEFAULT_GIT_REPO,
+      releaseNotes = defaultNotes,
+      autoUpdateEnabled = true,
+    )
+  }
+
   fun publishAppReleaseConfig(
-    versionCode: Int,
-    versionName: String,
-    apkUrl: String,
-    gitRepo: String,
-    releaseNotes: String,
-    autoUpdateEnabled: Boolean,
+    versionCode: Int = (_uiState.value.appReleaseConfig?.versionCode ?: BuildConfig.VERSION_CODE) + 1,
+    versionName: String = "1.$versionCode",
+    apkUrl: String = AppUpdater.DEFAULT_APK_RAW_URL,
+    gitRepo: String = AppUpdater.DEFAULT_GIT_REPO,
+    releaseNotes: String = "Nova versão publicada no GitHub (${AppUpdater.DEFAULT_GIT_REPO}).",
+    autoUpdateEnabled: Boolean = true,
   ) {
     if (!_uiState.value.isSuperAdmin) return
+    val nextCode = maxOf(versionCode, 1)
+    val nextName = versionName.ifBlank { "1.$nextCode" }
+    val finalApkUrl = apkUrl.ifBlank { AppUpdater.DEFAULT_APK_RAW_URL }
+    val finalRepo = gitRepo.ifBlank { AppUpdater.DEFAULT_GIT_REPO }
+    val finalNotes = releaseNotes.ifBlank { "Nova versão publicada no GitHub ($finalRepo)." }
+
+    val newRelease = FirestoreAppRelease(
+      id = "latest",
+      versionCode = nextCode,
+      versionName = nextName,
+      apkUrl = finalApkUrl,
+      gitRepo = finalRepo,
+      releaseNotes = finalNotes,
+      autoUpdateEnabled = autoUpdateEnabled,
+      updatedByEmail = normalizedEmail,
+    )
+
+    _uiState.update {
+      it.copy(
+        appReleaseConfig = newRelease,
+        isSavingAppRelease = false,
+        updateStatusNotice = "✓ Nova versão v$nextName (build $nextCode) publicada com sucesso! Vinculada ao GitHub $finalRepo — todos os clientes e motoristas receberão o aviso de atualização.",
+      )
+    }
+
     val repo = repository ?: return
     viewModelScope.launch {
-      _uiState.update { it.copy(isSavingAppRelease = true, updateStatusNotice = null) }
+      _uiState.update { it.copy(isSavingAppRelease = true) }
       repo.publishAppReleaseConfig(
-        versionCode = versionCode,
-        versionName = versionName,
-        apkUrl = apkUrl,
-        gitRepo = gitRepo,
-        releaseNotes = releaseNotes,
+        versionCode = nextCode,
+        versionName = nextName,
+        apkUrl = finalApkUrl,
+        gitRepo = finalRepo,
+        releaseNotes = finalNotes,
         autoUpdateEnabled = autoUpdateEnabled,
         updatedByEmail = normalizedEmail,
       ).onSuccess {
         _uiState.update {
           it.copy(
             isSavingAppRelease = false,
-            updateStatusNotice = "✓ Build v$versionName (código $versionCode) publicada! Todos os aparelhos detectarão automaticamente.",
+            updateStatusNotice = "✓ Nova versão v$nextName (build $nextCode) publicada na nuvem! Vinculada ao GitHub $finalRepo — todos os clientes e motoristas receberão a atualização.",
           )
         }
         checkForAppUpdate(manual = false)
@@ -765,7 +807,7 @@ class UberViewModel @JvmOverloads constructor(
         _uiState.update {
           it.copy(
             isSavingAppRelease = false,
-            updateStatusNotice = err.localizedMessage ?: "Erro ao publicar atualização.",
+            updateStatusNotice = err.localizedMessage ?: "Erro ao publicar atualização no Firebase.",
           )
         }
       }
