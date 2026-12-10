@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ fun NearbyDriversScreen(
   contentPadding: PaddingValues,
 ) {
   var codeInput by remember { mutableStateOf("") }
+  var searchFilter by remember { mutableStateOf("") }
   var showQrScanner by remember { mutableStateOf(false) }
 
   LaunchedEffect(Unit) {
@@ -76,7 +78,7 @@ fun NearbyDriversScreen(
       )
       Spacer(Modifier.height(6.dp))
       Text(
-        text = "Encontre motoristas na região que ainda não são seus amigos para adicioná-los.",
+        text = "Encontre e pesquise motoristas na região para adicioná-los como amigos.",
         style = MaterialTheme.typography.titleMedium,
         color = UberColors.SecondaryText,
       )
@@ -145,12 +147,27 @@ fun NearbyDriversScreen(
       }
 
       Spacer(Modifier.height(18.dp))
-      Text("Lista de Motoristas Próximos (Não Amigos)", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
+      OutlinedTextField(
+        value = searchFilter,
+        onValueChange = { searchFilter = it },
+        label = { Text("Pesquisar motorista (nome, carro, placa...)") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = UberColors.Black) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("nearby_search_input"),
+      )
+      Spacer(Modifier.height(14.dp))
+      Text("Lista de Motoristas Encontrados", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
       Spacer(Modifier.height(8.dp))
     }
 
     val unaddedNearby = uiState.availableDrivers.filter { drv ->
-      uiState.passengerFriendships.none { it.driverId == drv.driverId && it.status == "accepted" }
+      val notFriend = uiState.passengerFriendships.none { it.driverId == drv.driverId && it.status == "accepted" }
+      val matchesSearch = searchFilter.isBlank() ||
+        drv.name.contains(searchFilter, ignoreCase = true) ||
+        drv.vehicleModel.contains(searchFilter, ignoreCase = true) ||
+        drv.plate.contains(searchFilter, ignoreCase = true) ||
+        drv.email.contains(searchFilter, ignoreCase = true)
+      notFriend && matchesSearch
     }
 
     if (unaddedNearby.isEmpty()) {
@@ -161,7 +178,7 @@ fun NearbyDriversScreen(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text(
-            text = "Nenhum motorista próximo encontrado no momento.",
+            text = "Nenhum motorista encontrado com esse filtro.",
             style = MaterialTheme.typography.bodyMedium,
             color = UberColors.SecondaryText,
             modifier = Modifier.padding(16.dp),
