@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.example.components.DriverAvatar
 import com.example.model.ActiveSheetModal
 import com.example.model.MainTab
+import com.example.model.UserRole
 import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
@@ -170,6 +171,36 @@ fun AccountScreen(
             )
           }
           Icon(Icons.Filled.Star, contentDescription = null, tint = UberColors.StarGold, modifier = Modifier.size(28.dp))
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
+
+      // Driver Admin card
+      Surface(
+        color = UberColors.SelectedRow,
+        shape = RoundedCornerShape(16.dp),
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { viewModel.setUserRole(UserRole.DriverAdmin) }
+            .testTag("account_driver_panel_card"),
+      ) {
+        Row(
+          modifier = Modifier.padding(16.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Painel do Motorista (Sabrina)", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
+            Spacer(Modifier.height(2.dp))
+            Text(
+              text = "Kwid BDB3C56 · Ver solicitações do WhatsApp",
+              style = MaterialTheme.typography.bodyMedium,
+              color = UberColors.SecondaryText,
+            )
+          }
+          Icon(Icons.Filled.Settings, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(28.dp))
         }
       }
 

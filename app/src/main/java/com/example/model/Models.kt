@@ -3,7 +3,6 @@ package com.example.model
 data class LatLng(val lat: Double, val lon: Double)
 
 enum class UserRole {
-  LoginChoice,
   Client,
   DriverAdmin,
 }

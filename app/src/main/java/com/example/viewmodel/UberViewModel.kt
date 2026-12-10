@@ -61,8 +61,9 @@ data class UberUiState(
   val chatMessages: List<ChatMessage> = emptyList(),
   val activeModal: ActiveSheetModal = ActiveSheetModal.None,
   val isHookModeRunning: Boolean = false,
-  val userRole: UserRole = UserRole.LoginChoice,
+  val userRole: UserRole = UserRole.DriverAdmin,
   val drivers: List<DriverInfo> = listOf(Fixtures.driverSabrina),
+  val driverWhatsAppNumber: String = "5541999990191",
   val whatsAppRequests: List<WhatsAppRideRequest> = listOf(
     WhatsAppRideRequest("wa_1", "João Silva", "(41) 98888-1234", "Praia de Caiobá", "Centro de Matinhos", "R$ 15,00", "Há 2 min"),
     WhatsAppRideRequest("wa_2", "Mariana Souza", "(41) 97777-5678", "UFPR Litoral", "Praia Brava", "R$ 20,00", "Há 5 min"),
@@ -138,6 +139,10 @@ class UberViewModel(
         paymentMethodLabel = "Pix Direto com a Sabrina (Sem Taxas)"
       )
     }
+  }
+
+  fun updateDriverWhatsApp(number: String) {
+    _uiState.update { it.copy(driverWhatsAppNumber = number.filter { ch -> ch.isDigit() }) }
   }
 
   fun acceptWhatsAppRequest(request: WhatsAppRideRequest) {

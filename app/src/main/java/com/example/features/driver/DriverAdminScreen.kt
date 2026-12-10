@@ -1,6 +1,8 @@
 package com.example.features.driver
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
@@ -30,9 +33,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.example.components.DriverAvatar
 import com.example.model.ActiveSheetModal
 import com.example.model.DriverInfo
@@ -50,6 +59,40 @@ import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
 import com.example.viewmodel.UberViewModel
+import java.io.File
+
+fun exportApkViaBluetooth(context: Context) {
+  try {
+    val appInfo = context.applicationInfo
+    val originalApk = File(appInfo.sourceDir)
+    val cacheDir = File(context.cacheDir, "shared_apk").apply { if (!exists()) mkdirs() }
+    val tempApk = File(cacheDir, "ubertinho-cliente.apk")
+    if (!tempApk.exists() || tempApk.length() != originalApk.length()) {
+      originalApk.copyTo(tempApk, overwrite = true)
+    }
+    val apkUri: Uri = FileProvider.getUriForFile(
+      context,
+      "${context.packageName}.fileprovider",
+      tempApk
+    )
+    val intent = Intent(Intent.ACTION_SEND).apply {
+      type = "application/vnd.android.package-archive"
+      putExtra(Intent.EXTRA_STREAM, apkUri)
+      putExtra(Intent.EXTRA_SUBJECT, "Ubertinho - App do Cliente")
+      putExtra(Intent.EXTRA_TEXT, "Aplicativo Ubertinho Matinhos para chamar corridas com Sabrina (Kwid BDB3C56).")
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "Enviar APK do Ubertinho via Bluetooth"))
+  } catch (e: Exception) {
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+      action = Intent.ACTION_SEND
+      putExtra(Intent.EXTRA_SUBJECT, "Ubertinho Matinhos · Kwid BDB3C56")
+      putExtra(Intent.EXTRA_TEXT, "Baixe o Ubertinho para chamar a Sabrina no Kwid BDB3C56 em Matinhos via WhatsApp!")
+      type = "text/plain"
+    }
+    context.startActivity(Intent.createChooser(shareIntent, "Compartilhar Ubertinho via Bluetooth / WhatsApp"))
+  }
+}
 
 @Composable
 fun DriverAdminScreen(
@@ -69,35 +112,142 @@ fun DriverAdminScreen(
       ) {
         Column {
           Text(
-            text = "Painel do Motorista",
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, letterSpacing = (-0.6).sp),
+            text = "Ubertinho Matinhos",
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, letterSpacing = (-0.6).sp),
             color = UberColors.Black,
           )
-          Spacer(Modifier.height(4.dp))
+          Spacer(Modifier.height(2.dp))
           Text(
-            text = "Gerencie sua frota e corridas",
+            text = "Modo Motorista · Sabrina (Kwid BDB3C56)",
             style = MaterialTheme.typography.bodyMedium,
             color = UberColors.SecondaryText,
           )
         }
         Surface(
-          color = UberColors.SelectedRow,
+          color = UberColors.Black,
           shape = RoundedCornerShape(20.dp),
           modifier =
             Modifier
               .clip(RoundedCornerShape(20.dp))
-              .clickable { viewModel.setUserRole(UserRole.LoginChoice) }
+              .clickable { viewModel.setUserRole(UserRole.Client) }
               .testTag("admin_logout"),
         ) {
           Text(
-            text = "Trocar Modo",
+            text = "Ver Modo Passageiro",
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            color = UberColors.White,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
           )
         }
       }
 
-      Spacer(Modifier.height(20.dp))
+      Spacer(Modifier.height(18.dp))
+
+      // HERO CARD: Export App via Bluetooth to Customer
+      val context = LocalContext.current
+      Surface(
+        color = UberColors.SelectedRow,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().testTag("bluetooth_export_card"),
+      ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .size(44.dp)
+                  .clip(CircleShape)
+                  .background(UberColors.Black),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(Icons.Filled.Share, contentDescription = null, tint = UberColors.White, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Exportar via Bluetooth para o Cliente",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = UberColors.Black,
+              )
+              Text(
+                text = "Sem custo de infraestrutura ou lojas",
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.SecondaryText,
+              )
+            }
+          }
+
+          Spacer(Modifier.height(10.dp))
+          Text(
+            text = "Transfira o arquivo instalador (.apk) via Bluetooth direto para o celular do cliente. O cliente abre o app já configurado com o seu WhatsApp e solicita corridas direto para você sem cadastro!",
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.Black,
+          )
+          Spacer(Modifier.height(14.dp))
+
+          Button(
+            onClick = { exportApkViaBluetooth(context) },
+            colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_export_bluetooth_apk"),
+          ) {
+            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Enviar APK via Bluetooth para Cliente", style = MaterialTheme.typography.labelLarge)
+          }
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
+
+      // WhatsApp Synchronization Card
+      Surface(
+        color = UberColors.SelectedRow,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = UberColors.EcoGreen, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("WhatsApp do Motorista Sincronizado", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
+          }
+          Spacer(Modifier.height(4.dp))
+          Text(
+            text = "O app do cliente enviará as solicitações em segundo plano para este número:",
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.SecondaryText,
+          )
+          Spacer(Modifier.height(10.dp))
+          var waNumberInput by remember { mutableStateOf(uiState.driverWhatsAppNumber) }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            OutlinedTextField(
+              value = waNumberInput,
+              onValueChange = { waNumberInput = it },
+              placeholder = { Text("5541999990191") },
+              singleLine = true,
+              modifier = Modifier.weight(1f),
+            )
+            Button(
+              onClick = { viewModel.updateDriverWhatsApp(waNumberInput) },
+              colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+              shape = RoundedCornerShape(8.dp),
+              modifier = Modifier.height(52.dp),
+            ) {
+              Text("Salvar")
+            }
+          }
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
 
       // Action buttons row: Add Driver & Add Ride
       Row(
@@ -108,7 +258,7 @@ fun DriverAdminScreen(
           onClick = { viewModel.openModal(ActiveSheetModal.AddDriver) },
           colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
           shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.weight(1f).height(48.dp).testTag("admin_add_driver_btn"),
+          modifier = Modifier.weight(1f).height(44.dp).testTag("admin_add_driver_btn"),
         ) {
           Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(Modifier.width(6.dp))
@@ -119,33 +269,12 @@ fun DriverAdminScreen(
           onClick = { viewModel.openModal(ActiveSheetModal.AddRide) },
           colors = ButtonDefaults.buttonColors(containerColor = UberColors.SelectedRow, contentColor = UberColors.Black),
           shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.weight(1f).height(48.dp).testTag("admin_add_ride_btn"),
+          modifier = Modifier.weight(1f).height(44.dp).testTag("admin_add_ride_btn"),
         ) {
           Icon(Icons.Filled.DirectionsCar, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(Modifier.width(6.dp))
           Text("Nova Corrida", style = MaterialTheme.typography.labelLarge)
         }
-      }
-
-      Spacer(Modifier.height(10.dp))
-      val context = LocalContext.current
-      Button(
-        onClick = {
-          val shareIntent = Intent().apply {
-            action = Intent.ACTION_SEND
-            putExtra(Intent.EXTRA_SUBJECT, "Baixe o Ubertinho · Kwid BDB3C56")
-            putExtra(Intent.EXTRA_TEXT, "Olá! Baixe o aplicativo Ubertinho para chamar a Sabrina no Kwid BDB3C56 em Matinhos sem taxas!")
-            type = "text/plain"
-          }
-          context.startActivity(Intent.createChooser(shareIntent, "Compartilhar Ubertinho via Bluetooth / WhatsApp"))
-        },
-        colors = ButtonDefaults.buttonColors(containerColor = UberColors.SelectedRow, contentColor = UberColors.Black),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-      ) {
-        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text("Compartilhar App (Bluetooth / WhatsApp)", style = MaterialTheme.typography.labelLarge)
       }
 
       Spacer(Modifier.height(24.dp))

@@ -85,7 +85,7 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
           "Favor confirmar corrida no Kwid BDB3C56!"
 
         try {
-          val url = "https://api.whatsapp.com/send?phone=5541999990191&text=${URLEncoder.encode(message, "UTF-8")}"
+          val url = "https://api.whatsapp.com/send?phone=${uiState.driverWhatsAppNumber}&text=${URLEncoder.encode(message, "UTF-8")}"
           val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
           context.startActivity(intent)
         } catch (e: Exception) {

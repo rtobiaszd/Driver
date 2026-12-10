@@ -46,7 +46,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.components.UberModalHost
 import com.example.features.account.AccountScreen
 import com.example.features.activity.ActivityScreen
-import com.example.features.auth.LoginScreen
 import com.example.features.driver.DriverAdminScreen
 import com.example.features.home.HomeScreen
 import com.example.features.ride.RideFlowOverlay
@@ -80,10 +79,6 @@ fun UberRootApp(viewModel: UberViewModel = viewModel()) {
   val haptics = LocalHapticFeedback.current
 
   when (uiState.userRole) {
-    UserRole.LoginChoice -> {
-      LoginScreen(viewModel = viewModel)
-      UberModalHost(uiState = uiState, viewModel = viewModel)
-    }
     UserRole.DriverAdmin -> {
       Scaffold(
         containerColor = UberColors.White,
