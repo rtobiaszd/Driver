@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,6 +36,9 @@ import java.net.URLEncoder
 fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
   val haptics = LocalHapticFeedback.current
   val context = LocalContext.current
+  val driver = uiState.selectedProduct.driver
+  val dest = uiState.selectedDestination
+  val prod = uiState.selectedProduct
 
   Column(
     modifier =
@@ -54,7 +58,6 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
       )
     }
     Spacer(Modifier.height(14.dp))
-    val driver = uiState.selectedProduct.driver
 
     Text(
       text = Brand.Copy.CONFIRM_PICKUP_TITLE,
@@ -63,51 +66,58 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
     )
     Spacer(Modifier.height(6.dp))
     Text(
-      text = "Enviar pedido para o WhatsApp de ${driver.name} (${driver.vehicleModel} · ${driver.plate})",
-      style = MaterialTheme.typography.bodyLarge,
+      text = "Embarque em ${uiState.userCurrentLocationName} · Motorista: ${driver.name} (${driver.vehicleModel} · ${driver.plate})",
+      style = MaterialTheme.typography.bodyMedium,
       color = UberColors.SecondaryText,
     )
-    Spacer(Modifier.height(20.dp))
+
+    if (uiState.firebaseSyncError != null) {
+      Spacer(Modifier.height(8.dp))
+      Text(
+        text = uiState.firebaseSyncError,
+        style = MaterialTheme.typography.bodySmall,
+        color = UberColors.ErrorRed,
+      )
+    }
+
+    Spacer(Modifier.height(16.dp))
     Button(
       onClick = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        val rider = uiState.rider
-        val dest = uiState.selectedDestination
-        val prod = uiState.selectedProduct
-
-        val destName = dest?.name ?: "Matinhos"
-        val destAddr = dest?.address ?: "Centro"
-        val price = prod.priceFormatted
-
-        val message = "🚗 *Novo Pedido Ubertinho*\n\n" +
-          "👤 Passageiro: ${rider.name}\n" +
-          "📞 Celular: ${rider.phone}\n" +
-          "📍 Destino: $destName ($destAddr)\n" +
-          "💰 Valor: $price (Pix na hora / Sem taxas)\n\n" +
-          "Favor confirmar corrida no ${driver.vehicleModel} (${driver.plate})!"
-
-        try {
-          val url = "https://api.whatsapp.com/send?phone=${uiState.driverWhatsAppNumber}&text=${URLEncoder.encode(message, "UTF-8")}"
-          val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-          context.startActivity(intent)
-        } catch (e: Exception) {
-          // fallback
-        }
-
         viewModel.confirmPickupAndFindDriver()
       },
       colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().height(54.dp).testTag("confirm_pickup_button"),
     ) {
-      Text("Chamar via WhatsApp (${driver.name})", style = MaterialTheme.typography.titleMedium)
+      Text("Chamar ${driver.name} (${prod.priceFormatted})", style = MaterialTheme.typography.titleMedium)
+    }
+
+    if (uiState.driverWhatsAppNumber.isNotBlank()) {
+      Spacer(Modifier.height(10.dp))
+      OutlinedButton(
+        onClick = {
+          val destName = dest?.name ?: "Matinhos"
+          val message =
+            "🚗 *Novo Pedido Ubertinho*\n\n" +
+              "👤 Passageiro: ${uiState.rider.name}\n" +
+              "📍 Embarque: ${uiState.userCurrentLocationName}\n" +
+              "🏁 Destino: $destName\n" +
+              "💰 Valor: ${prod.priceFormatted}\n\n" +
+              "Chamado enviado pelo aplicativo!"
+          try {
+            val url = "https://api.whatsapp.com/send?phone=${uiState.driverWhatsAppNumber}&text=${URLEncoder.encode(message, "UTF-8")}"
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+          } catch (_: Exception) {
+          }
+          viewModel.confirmPickupAndFindDriver()
+        },
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(46.dp),
+      ) {
+        Text("Chamar e avisar no WhatsApp", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
+      }
     }
     Spacer(Modifier.height(6.dp))
-    Text(
-      text = "WhatsApp do motorista: ${uiState.driverWhatsAppNumber}",
-      style = MaterialTheme.typography.bodySmall,
-      color = UberColors.SecondaryText,
-    )
-    Spacer(Modifier.height(8.dp))
   }
 }

@@ -74,9 +74,9 @@ fun ActivityScreen(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Column(modifier = Modifier.weight(1f)) {
-          Text("You have no upcoming trips", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
+          Text("Nenhuma corrida agendada", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
           Spacer(Modifier.height(4.dp))
-          Text("Reserve a ride up to 90 days ahead", style = MaterialTheme.typography.bodyMedium, color = UberColors.SecondaryText)
+          Text("Chame seu motorista na hora que precisar", style = MaterialTheme.typography.bodyMedium, color = UberColors.SecondaryText)
         }
         Spacer(Modifier.width(12.dp))
         Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(28.dp))

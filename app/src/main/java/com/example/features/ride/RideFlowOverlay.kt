@@ -83,8 +83,8 @@ fun RideFlowOverlay(
       SfRouteMap(
         phase = phase,
         tripRoute = uiState.activeRoutePoints,
-        destinationName = uiState.selectedDestination?.name ?: "Ferry Building",
-        tripEtaMinutes = uiState.selectedDestination?.defaultTripMinutes ?: 18,
+        destinationName = uiState.selectedDestination?.name ?: "Matinhos",
+        tripEtaMinutes = uiState.selectedDestination?.defaultTripMinutes ?: 12,
         driverEtaMinutes =
           if (phase == RidePhase.DriverArriving) uiState.arrivingMinutesLeft
           else uiState.selectedProduct.etaMinutes,

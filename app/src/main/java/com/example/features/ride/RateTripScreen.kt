@@ -55,7 +55,7 @@ fun RateTripScreen(
   val haptics = LocalHapticFeedback.current
   val product = uiState.selectedProduct
   val driver = product.driver
-  val destName = uiState.selectedDestination?.name ?: "Ferry Building"
+  val destName = uiState.selectedDestination?.name ?: "Matinhos"
 
   BackHandler { viewModel.submitRating() }
 
@@ -92,7 +92,7 @@ fun RateTripScreen(
     )
     Spacer(Modifier.height(4.dp))
     Text(
-      text = "Thursday to $destName",
+      text = "Corrida até $destName",
       style = MaterialTheme.typography.bodyLarge,
       color = UberColors.SecondaryText,
     )
@@ -174,7 +174,7 @@ fun RateTripScreen(
         ) {
           Box(contentAlignment = Alignment.Center) {
             Text(
-              text = "$$amount",
+              text = "R$ $amount",
               style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
               color = if (selected) UberColors.White else UberColors.Black,
             )
@@ -198,7 +198,7 @@ fun RateTripScreen(
     ) {
       val label =
         if (uiState.customTipAmount != null) {
-          "Custom Tip: $" + String.format("%.2f", uiState.customTipAmount)
+          "Gorjeta: R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", uiState.customTipAmount)
         } else {
           Brand.Copy.ENTER_CUSTOM_AMOUNT
         }

@@ -94,7 +94,7 @@ data class RideProduct(
   val driver: DriverInfo,
 ) {
   val priceFormatted: String
-    get() = "$" + String.format("%.2f", priceUsd)
+    get() = "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", priceUsd)
 }
 
 data class PastTrip(

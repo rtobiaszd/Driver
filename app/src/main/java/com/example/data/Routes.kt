@@ -29,11 +29,33 @@ object Routes {
       LatLng(-25.8200, -48.5380),
     )
 
-  fun routeForDestination(placeId: String, destinationCoord: LatLng): List<LatLng> {
-    if (placeId == "caioba") {
+  fun routeForDestination(
+    placeId: String,
+    destinationCoord: LatLng,
+    originCoord: LatLng = doloresPickup,
+  ): List<LatLng> {
+    if (placeId == "caioba" && originCoord == doloresPickup) {
       return tripDoloresToFerryBuilding
     }
-    return smoothArc(doloresPickup, destinationCoord)
+    return smoothArc(originCoord, destinationCoord)
+  }
+
+  fun distanceKm(from: LatLng, to: LatLng): Double {
+    val r = 6371.0
+    val dLat = Math.toRadians(to.lat - from.lat)
+    val dLon = Math.toRadians(to.lon - from.lon)
+    val a =
+      sin(dLat / 2) * sin(dLat / 2) +
+        cos(Math.toRadians(from.lat)) * cos(Math.toRadians(to.lat)) *
+        sin(dLon / 2) * sin(dLon / 2)
+    val c = 2 * atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+    return r * c
+  }
+
+  fun estimateFareBrl(from: LatLng, to: LatLng): Double {
+    val km = distanceKm(from, to).coerceIn(0.5, 80.0)
+    val raw = 8.0 + km * 2.8
+    return kotlin.math.round(raw * 2.0) / 2.0
   }
 
   fun smoothArc(from: LatLng, to: LatLng, steps: Int = 24): List<LatLng> {

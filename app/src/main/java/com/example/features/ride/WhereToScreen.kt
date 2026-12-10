@@ -1,6 +1,10 @@
 package com.example.features.ride
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,14 +30,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,17 +43,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.model.ActiveSheetModal
 import com.example.theme.Brand
 import com.example.theme.UberColors
@@ -64,6 +69,27 @@ fun WhereToScreen(
   viewModel: UberViewModel,
 ) {
   val haptics = LocalHapticFeedback.current
+  val context = LocalContext.current
+  val locationPermissionLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestMultiplePermissions()
+  ) { permissions ->
+    val isGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+      permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    if (isGranted) {
+      viewModel.fetchDeviceLocation(context)
+    }
+  }
+
+  LaunchedEffect(Unit) {
+    val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (fineGranted || coarseGranted) {
+      if (!uiState.hasRealGpsLocation) {
+        viewModel.fetchDeviceLocation(context)
+      }
+    }
+  }
+
   BackHandler { viewModel.goBackFromRideStep() }
 
   Column(
@@ -157,21 +183,39 @@ fun WhereToScreen(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        // Current location (static chip)
-        Box(
+        // Current location (interactive GPS chip)
+        Row(
           modifier =
             Modifier
               .fillMaxWidth()
               .height(42.dp)
               .clip(RoundedCornerShape(10.dp))
               .background(UberColors.SelectedRow)
+              .clickable {
+                locationPermissionLauncher.launch(
+                  arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                  )
+                )
+                viewModel.fetchDeviceLocation(context)
+              }
               .padding(horizontal = 12.dp),
-          contentAlignment = Alignment.CenterStart,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
+          Icon(
+            imageVector = Icons.Filled.MyLocation,
+            contentDescription = null,
+            tint = UberColors.UberBlue,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(Modifier.width(8.dp))
           Text(
-            text = Brand.Copy.CURRENT_LOCATION,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            text = uiState.userCurrentLocationName,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = UberColors.Black,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
           )
         }
 
@@ -270,25 +314,38 @@ fun WhereToScreen(
       }
     }
 
-    Spacer(Modifier.height(14.dp))
+    if (uiState.isSearchingPublicApi) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "🌐 Consultando API pública (OpenStreetMap / Matinhos)...",
+          style = MaterialTheme.typography.bodySmall,
+          color = UberColors.SecondaryText,
+        )
+      }
+    }
 
-    // Home / Work / Saved chips
+    Spacer(Modifier.height(10.dp))
+
+    // Matinhos Quick Destination Chips
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      val homePlace = uiState.places.firstOrNull { it.id == "home_mission" }
-      val workPlace = uiState.places.firstOrNull { it.id == "work_soma" }
-      val savedPlace = uiState.places.firstOrNull { it.id == "tartine_bakery" }
+      val caioba = uiState.places.firstOrNull { it.id == "caioba" }
+      val centro = uiState.places.firstOrNull { it.id == "centro_matinhos" }
+      val florida = uiState.places.firstOrNull { it.id == "balneario_florida" }
 
-      SavedChip(Brand.Copy.CHIP_HOME, Icons.Filled.Home) {
-        if (homePlace != null) viewModel.openModal(ActiveSheetModal.SavedPlaceDetail("Home", homePlace))
+      SavedChip("Praia de Caiobá", Icons.Filled.LocationOn) {
+        if (caioba != null) viewModel.selectDestination(caioba)
       }
-      SavedChip(Brand.Copy.CHIP_WORK, Icons.Filled.Work) {
-        if (workPlace != null) viewModel.openModal(ActiveSheetModal.SavedPlaceDetail("Work", workPlace))
+      SavedChip("Centro", Icons.Filled.LocationOn) {
+        if (centro != null) viewModel.selectDestination(centro)
       }
-      SavedChip(Brand.Copy.CHIP_SAVED, Icons.Filled.Bookmark) {
-        if (savedPlace != null) viewModel.openModal(ActiveSheetModal.SavedPlaceDetail("Saved", savedPlace))
+      SavedChip("Balneário Flórida", Icons.Filled.LocationOn) {
+        if (florida != null) viewModel.selectDestination(florida)
       }
     }
 

@@ -20,11 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -45,11 +42,11 @@ import androidx.compose.ui.unit.sp
 import com.example.components.DriverAvatar
 import com.example.model.ActiveSheetModal
 import com.example.model.MainTab
-import com.example.model.UserRole
 import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
 import com.example.viewmodel.UberViewModel
+import java.util.Locale
 
 private data class AccountRowItem(
   val title: String,
@@ -62,15 +59,14 @@ fun AccountScreen(
   uiState: UberUiState,
   viewModel: UberViewModel,
   contentPadding: PaddingValues,
+  onSignOutClick: () -> Unit = {},
 ) {
+  val activeDriver = uiState.selectedProduct.driver
   val rows =
     listOf(
-      AccountRowItem("Locais Salvos", "Praia de Caiobá · Centro de Matinhos", Icons.Filled.Bookmark),
-      AccountRowItem("Família", "Perfis familiares e corridas em Matinhos", Icons.Filled.Group),
-      AccountRowItem("Mensagens", "Recibos de corridas e avisos do Ubertinho", Icons.Filled.MailOutline),
-      AccountRowItem("Privacidade", "Preferências de localização para ${uiState.rider.name}", Icons.Filled.Lock),
-      AccountRowItem("Configurações", "Matinhos - PR · Notificações ativas", Icons.Filled.Settings),
-      AccountRowItem("Termos e Regras", "Termos de uso do Ubertinho Matinhos", Icons.Filled.Gavel),
+      AccountRowItem("Motorista Vinculado", "${activeDriver.name} (${activeDriver.vehicleModel} · ${activeDriver.plate})", Icons.Filled.DirectionsCar),
+      AccountRowItem("Alterar Modo / Motorista", "Escolher outro código de motorista ou abrir painel de motorista", Icons.Filled.Settings),
+      AccountRowItem("Sair da Conta Google", "Encerrar sessão atual no aparelho", Icons.Filled.Logout),
     )
 
   LazyColumn(
@@ -85,7 +81,7 @@ fun AccountScreen(
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = uiState.rider.name,
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, letterSpacing = (-0.8).sp),
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, letterSpacing = (-0.8).sp),
             color = UberColors.Black,
           )
           Spacer(Modifier.height(6.dp))
@@ -100,7 +96,7 @@ fun AccountScreen(
               Icon(Icons.Filled.Star, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(14.dp))
               Spacer(Modifier.width(4.dp))
               Text(
-                text = String.format("%.2f", uiState.rider.rating),
+                text = String.format(Locale.US, "%.2f", uiState.rider.rating),
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                 color = UberColors.Black,
               )
@@ -112,7 +108,6 @@ fun AccountScreen(
 
       Spacer(Modifier.height(22.dp))
 
-      // Help / Wallet / Activity tiles
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -124,8 +119,8 @@ fun AccountScreen(
           onClick = {
             viewModel.openModal(
               ActiveSheetModal.AccountRowDetail(
-                "Help",
-                "24/7 trip support, lost item assistance, and fare reviews for San Francisco rides.",
+                "Ajuda Ubertinho",
+                "Suporte direto com ${activeDriver.name} pelo WhatsApp (${uiState.driverWhatsAppNumber.ifBlank { "não informado" }}).",
               ),
             )
           },
@@ -145,66 +140,6 @@ fun AccountScreen(
       }
 
       Spacer(Modifier.height(18.dp))
-
-      // Uber One card
-      Surface(
-        color = UberColors.SelectedRow,
-        shape = RoundedCornerShape(16.dp),
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { viewModel.openModal(ActiveSheetModal.UberOnePromo) }
-            .testTag("account_uber_one_card"),
-      ) {
-        Row(
-          modifier = Modifier.padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(Brand.Copy.UBER_ONE, style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
-            Spacer(Modifier.height(2.dp))
-            Text(
-              text = if (uiState.rider.uberOneActive) "Active · 6% ride credits" else "Try free for 4 weeks",
-              style = MaterialTheme.typography.bodyMedium,
-              color = UberColors.SecondaryText,
-            )
-          }
-          Icon(Icons.Filled.Star, contentDescription = null, tint = UberColors.StarGold, modifier = Modifier.size(28.dp))
-        }
-      }
-
-      Spacer(Modifier.height(14.dp))
-
-      // Driver Admin card
-      Surface(
-        color = UberColors.SelectedRow,
-        shape = RoundedCornerShape(16.dp),
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { viewModel.setUserRole(UserRole.DriverAdmin) }
-            .testTag("account_driver_panel_card"),
-      ) {
-        Row(
-          modifier = Modifier.padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text("Painel do Motorista (Sabrina)", style = MaterialTheme.typography.titleMedium, color = UberColors.Black)
-            Spacer(Modifier.height(2.dp))
-            Text(
-              text = "Kwid BDB3C56 · Ver solicitações do WhatsApp",
-              style = MaterialTheme.typography.bodyMedium,
-              color = UberColors.SecondaryText,
-            )
-          }
-          Icon(Icons.Filled.Settings, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(28.dp))
-        }
-      }
-
-      Spacer(Modifier.height(14.dp))
     }
 
     items(rows) { row ->
@@ -214,7 +149,11 @@ fun AccountScreen(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable {
-              viewModel.openModal(ActiveSheetModal.AccountRowDetail(row.title, row.detail))
+              when (row.title) {
+                "Alterar Modo / Motorista" -> viewModel.openRoleSelection()
+                "Sair da Conta Google" -> onSignOutClick()
+                else -> viewModel.openModal(ActiveSheetModal.AccountRowDetail(row.title, row.detail))
+              }
             }
             .padding(vertical = 15.dp, horizontal = 4.dp)
             .testTag("account_row_${row.title.lowercase().replace(" ", "_")}"),
@@ -222,12 +161,18 @@ fun AccountScreen(
       ) {
         Icon(row.icon, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
-        Text(
-          text = row.title,
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-          color = UberColors.Black,
-          modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = row.title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+            color = UberColors.Black,
+          )
+          Text(
+            text = row.detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.SecondaryText,
+          )
+        }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = UberColors.SecondaryText)
       }
       HorizontalDivider(color = UberColors.Divider)

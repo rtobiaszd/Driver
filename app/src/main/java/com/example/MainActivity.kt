@@ -1,17 +1,16 @@
 package com.example
 
+import android.app.Application
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -30,22 +29,33 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.components.UberModalHost
+import com.example.data.FixtureDataSource
+import com.example.firebase.GoogleAuthManager
+import com.example.firebase.UberFirestoreRepository
 import com.example.features.account.AccountScreen
 import com.example.features.activity.ActivityScreen
+import com.example.features.auth.GoogleSignInScreen
+import com.example.features.auth.RoleSelectionScreen
 import com.example.features.driver.DriverAdminScreen
 import com.example.features.home.HomeScreen
 import com.example.features.ride.RideFlowOverlay
@@ -57,26 +67,156 @@ import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.theme.UberTheme
 import com.example.viewmodel.UberViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+  private var deepLinkCodeState = mutableStateOf("")
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    deepLinkCodeState.value = extractDriverCode(intent)
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE),
     )
     setContent {
       UberTheme {
-        UberRootApp()
+        AuthGateRoot(deepLinkCode = deepLinkCodeState.value)
       }
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val extracted = extractDriverCode(intent)
+    if (extracted.isNotEmpty()) {
+      deepLinkCodeState.value = extracted
+    }
+  }
+
+  private fun extractDriverCode(intent: Intent?): String {
+    val data = intent?.data ?: return ""
+    if (data.scheme == "ubertinho" && data.host == "driver") {
+      val pathCode = data.lastPathSegment?.trim().orEmpty()
+      val queryCode = data.getQueryParameter("code")?.trim().orEmpty()
+      return (queryCode.ifEmpty { pathCode }).uppercase()
+    }
+    return ""
+  }
+}
+
+@Composable
+fun AuthGateRoot(deepLinkCode: String) {
+  val context = LocalContext.current
+  val hasFirebase = remember(context) {
+    try {
+      FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  if (!hasFirebase) {
+    // Fallback for local JVM/Robolectric environment without Play Services
+    UberRootApp(onSignOutClick = {})
+    return
+  }
+
+  var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+  var isSigningIn by remember { mutableStateOf(false) }
+  var authError by remember { mutableStateOf<String?>(null) }
+  val scope = rememberCoroutineScope()
+
+  DisposableEffect(Unit) {
+    val auth = Firebase.auth
+    val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+      currentUser = firebaseAuth.currentUser
+    }
+    auth.addAuthStateListener(listener)
+    onDispose { auth.removeAuthStateListener(listener) }
+  }
+
+  val user = currentUser
+  if (user == null) {
+    GoogleSignInScreen(
+      isLoading = isSigningIn,
+      errorMessage = authError,
+      onSignInClick = {
+        scope.launch {
+          isSigningIn = true
+          authError = null
+          GoogleAuthManager.signInWithGoogle(context)
+            .onSuccess { signedInUser ->
+              currentUser = signedInUser
+              isSigningIn = false
+            }
+            .onFailure { err ->
+              isSigningIn = false
+              authError = err.localizedMessage ?: "Falha ao autenticar com Google."
+            }
+        }
+      },
+    )
+  } else {
+    key(user.uid) {
+      val application = context.applicationContext as Application
+      val repository = remember(user.uid) { UberFirestoreRepository(application) }
+      val vm: UberViewModel = viewModel(
+        key = user.uid,
+        factory = viewModelFactory {
+          initializer {
+            UberViewModel(
+              application = application,
+              dataSource = FixtureDataSource(),
+              repository = repository,
+              userId = user.uid,
+              initialUserName = user.displayName ?: "",
+              initialDeepLinkCode = deepLinkCode,
+            )
+          }
+        },
+      )
+
+      LaunchedEffect(deepLinkCode) {
+        if (deepLinkCode.isNotEmpty()) {
+          vm.handleDeepLinkCode(deepLinkCode)
+        }
+      }
+
+      UberRootApp(
+        viewModel = vm,
+        onSignOutClick = {
+          scope.launch {
+            GoogleAuthManager.signOut(context)
+            currentUser = null
+          }
+        },
+      )
     }
   }
 }
 
 @Composable
-fun UberRootApp(viewModel: UberViewModel = viewModel()) {
+fun UberRootApp(
+  viewModel: UberViewModel = viewModel(),
+  onSignOutClick: () -> Unit = {},
+) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-  val haptics = LocalHapticFeedback.current
+
+  if (!uiState.appModeChosen) {
+    RoleSelectionScreen(
+      uiState = uiState,
+      viewModel = viewModel,
+      onSignOutClick = onSignOutClick,
+    )
+    return
+  }
 
   when (uiState.userRole) {
     UserRole.DriverAdmin -> {
@@ -85,7 +225,12 @@ fun UberRootApp(viewModel: UberViewModel = viewModel()) {
         contentWindowInsets = WindowInsets.navigationBars,
       ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-          DriverAdminScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
+          DriverAdminScreen(
+            uiState = uiState,
+            viewModel = viewModel,
+            contentPadding = innerPadding,
+            onSignOutClick = onSignOutClick,
+          )
         }
       }
       UberModalHost(uiState = uiState, viewModel = viewModel)
@@ -148,7 +293,7 @@ fun UberRootApp(viewModel: UberViewModel = viewModel()) {
               MainTab.Home -> HomeScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
               MainTab.Services -> ServicesScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
               MainTab.Activity -> ActivityScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
-              MainTab.Account -> AccountScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding)
+              MainTab.Account -> AccountScreen(uiState = uiState, viewModel = viewModel, contentPadding = innerPadding, onSignOutClick = onSignOutClick)
             }
           }
         }
@@ -158,23 +303,6 @@ fun UberRootApp(viewModel: UberViewModel = viewModel()) {
 
         // Modals (sheets for Now, For me, Payment, Chat, Call, Share trip, Custom tip, Account/Services)
         UberModalHost(uiState = uiState, viewModel = viewModel)
-
-        // Invisible 44x44dp HOOK MODE target at top-right just below the status bar on every screen
-        Box(
-          modifier =
-            Modifier
-              .align(Alignment.TopEnd)
-              .statusBarsPadding()
-              .size(44.dp)
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-              ) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.triggerHookMode()
-              }
-              .testTag("hook_mode_hotspot"),
-        )
       }
     }
   }

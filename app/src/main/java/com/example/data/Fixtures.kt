@@ -16,22 +16,22 @@ object Fixtures {
   val rider =
     Rider(
       id = "rider_client",
-      name = "Cliente Ubertinho",
+      name = "Passageiro",
       rating = 5.00,
       city = "Matinhos",
-      phone = "(41) 99999-0148",
-      email = "contato@ubertinho.com",
-      uberOneActive = true,
+      phone = "",
+      email = "",
+      uberOneActive = false,
     )
 
-  val driverSabrina =
+  val defaultDriver =
     DriverInfo(
-      id = "drv_sabrina",
-      name = "Sabrina Mengarda",
+      id = "unlinked",
+      name = "Motorista Parceiro",
       rating = 5.00,
-      vehicleModel = "Renault Kwid Intense",
+      vehicleModel = "Veículo Particular",
       vehicleColor = "Branco",
-      plate = "BDB3C56",
+      plate = "---",
       isTopRated = true,
       usesMarcusPhoto = false,
     )
@@ -41,7 +41,7 @@ object Fixtures {
       Place(
         id = "caioba",
         name = "Praia de Caiobá",
-        address = "Av. Atlântica, Matinhos",
+        address = "Av. Atlântica, Matinhos - PR",
         coordinate = LatLng(-25.8285, -48.5283),
         isRecent = true,
         category = "Praia",
@@ -50,29 +50,29 @@ object Fixtures {
       Place(
         id = "centro_matinhos",
         name = "Centro de Matinhos",
-        address = "Rua da Matriz, Matinhos",
+        address = "Rua da Matriz, Matinhos - PR",
         coordinate = LatLng(-25.8175, -48.5428),
         isRecent = true,
         category = "Centro",
         defaultTripMinutes = 7,
       ),
       Place(
-        id = "balneario_mansion",
+        id = "balneario_florida",
         name = "Balneário Flórida",
-        address = "Rod. Matinhos - Caiobá",
+        address = "Av. Juscelino Kubitschek, Matinhos - PR",
         coordinate = LatLng(-25.8050, -48.5520),
         isRecent = true,
         category = "Balneário",
         defaultTripMinutes = 15,
       ),
       Place(
-        id = "residencia",
-        name = "Casa",
-        address = "Rua Principal, Matinhos",
-        coordinate = LatLng(-25.8200, -48.5380),
+        id = "pico_matinhos",
+        name = "Pico de Matinhos",
+        address = "Praia Brava, Matinhos - PR",
+        coordinate = LatLng(-25.8336, -48.5322),
         isRecent = false,
-        category = "Casa",
-        defaultTripMinutes = 5,
+        category = "Praia",
+        defaultTripMinutes = 10,
       ),
     )
 
@@ -80,38 +80,23 @@ object Fixtures {
     listOf(
       RideProduct(
         id = "ubertinho_kwid",
-        name = "Ubertinho Kwid",
+        name = "Corrida Direta",
         seats = 4,
         priceUsd = 15.00,
         etaMinutes = 3,
-        blurb = "Renault Kwid Intense · Sem taxas",
+        blurb = "Sem taxas de aplicativo",
         carVisual = CarVisualType.WhiteSedan,
         mapCarStyle = MapCarStyle.WhiteSedan,
-        driver = driverSabrina,
+        driver = defaultDriver,
       ),
     )
 
-  val pastTrips: List<PastTrip> =
-    listOf(
-      PastTrip(
-        id = "trip_1",
-        destinationId = "caioba",
-        destinationName = "Praia de Caiobá",
-        destinationAddress = "Av. Atlântica",
-        dateLabel = "Hoje · 10:15 AM",
-        priceFormatted = "R$ 15,00",
-        carLabel = "Ubertinho Kwid",
-        routePoints = Routes.tripDoloresToFerryBuilding,
-      ),
-    )
+  val pastTrips: List<PastTrip> = emptyList()
 
   val services: List<ServiceTile> =
     listOf(
-      ServiceTile("svc_ride", "Corrida", "Kwid Intense com Sabrina", null, ServiceIconKey.Ride, true),
+      ServiceTile("svc_ride", "Corrida", "Viagem direta com seu motorista", null, ServiceIconKey.Ride, true),
     )
 
-  val contacts: List<ContactPerson> =
-    listOf(
-      ContactPerson("c1", "Sabrina Mengarda", "SM", "(41) 99999-0191", 0xFF276EF1),
-    )
+  val contacts: List<ContactPerson> = emptyList()
 }

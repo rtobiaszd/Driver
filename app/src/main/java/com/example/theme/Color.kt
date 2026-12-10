@@ -12,6 +12,7 @@ object UberColors {
   val UberBlue = Color(0xFF276EF1)
   val StarGold = Color(0xFFFFC043)
   val EcoGreen = Color(0xFF05A357)
+  val ErrorRed = Color(0xFFD32F2F)
   val ChipBorder = Color(0xFFE2E2E2)
   val SubtleGrey = Color(0xFFB0B0B0)
 

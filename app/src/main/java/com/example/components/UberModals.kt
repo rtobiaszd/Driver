@@ -105,8 +105,8 @@ fun UberModalHost(
 
 @Composable
 private fun PickupTimeSheet(uiState: UberUiState, viewModel: UberViewModel) {
-  val options = listOf("Now", "In 15 min", "Today, 5:30 PM", "Tomorrow, 8:30 AM")
-  Text("When do you want to be picked up?", style = MaterialTheme.typography.titleLarge)
+  val options = listOf("Agora", "Em 15 min", "Hoje, 17:30", "Amanhã, 08:30")
+  Text("Quando deseja embarcar?", style = MaterialTheme.typography.titleLarge)
   Spacer(Modifier.height(14.dp))
   options.forEach { option ->
     val selected = uiState.pickupTimeLabel == option
@@ -123,15 +123,15 @@ private fun PickupTimeSheet(uiState: UberUiState, viewModel: UberViewModel) {
       Icon(Icons.Filled.Schedule, contentDescription = null, tint = UberColors.Black)
       Spacer(Modifier.width(12.dp))
       Text(option, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-      if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = UberColors.Black)
+      if (selected) Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = UberColors.Black)
     }
   }
 }
 
 @Composable
 private fun RiderTargetSheet(uiState: UberUiState, viewModel: UberViewModel) {
-  val options = listOf("For me", "Guest rider", "Business profile")
-  Text("Who is riding?", style = MaterialTheme.typography.titleLarge)
+  val options = listOf("Para mim", "Passageiro convidado", "Família")
+  Text("Quem vai viajar?", style = MaterialTheme.typography.titleLarge)
   Spacer(Modifier.height(14.dp))
   options.forEach { option ->
     val selected = uiState.riderTargetLabel == option
@@ -146,15 +146,15 @@ private fun RiderTargetSheet(uiState: UberUiState, viewModel: UberViewModel) {
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(option, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-      if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = UberColors.Black)
+      if (selected) Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = UberColors.Black)
     }
   }
 }
 
 @Composable
 private fun PaymentMethodSheet(uiState: UberUiState, viewModel: UberViewModel) {
-  val options = listOf("Visa •••• 4242", "Apple Pay", "Uber Cash ($24.50)", "Amex •••• 1004")
-  Text("Payment method", style = MaterialTheme.typography.titleLarge)
+  val options = listOf(Brand.DEFAULT_PAYMENT, "Pix Direto ao Motorista", "Dinheiro", "Cartão na Maquininha")
+  Text("Forma de pagamento", style = MaterialTheme.typography.titleLarge)
   Spacer(Modifier.height(14.dp))
   options.forEach { option ->
     val selected = uiState.paymentMethodLabel == option
@@ -171,7 +171,7 @@ private fun PaymentMethodSheet(uiState: UberUiState, viewModel: UberViewModel) {
       Icon(Icons.Filled.CreditCard, contentDescription = null, tint = UberColors.Black)
       Spacer(Modifier.width(12.dp))
       Text(option, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-      if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = UberColors.Black)
+      if (selected) Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = UberColors.Black)
     }
   }
 }
@@ -209,7 +209,7 @@ private fun DriverChatSheet(uiState: UberUiState, viewModel: UberViewModel) {
   }
   Spacer(Modifier.height(12.dp))
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    listOf("I'm at the corner", "Be right out").forEach { quick ->
+    listOf("Estou aguardando na esquina", "Já estou saindo").forEach { quick ->
       Surface(
         color = UberColors.SelectedRow,
         shape = RoundedCornerShape(20.dp),
@@ -278,7 +278,7 @@ private fun ShareTripSheet(uiState: UberUiState, viewModel: UberViewModel) {
   val clipboard = LocalClipboardManager.current
   Text(Brand.Copy.SHARE_TRIP_STATUS, style = MaterialTheme.typography.titleLarge)
   Text(
-    "Let trusted contacts follow your live route to ${uiState.selectedDestination?.name ?: "Ferry Building"}.",
+    "Compartilhe os detalhes da sua corrida até ${uiState.selectedDestination?.name ?: "Matinhos"}.",
     style = MaterialTheme.typography.bodyMedium,
     color = UberColors.SecondaryText,
   )
@@ -359,7 +359,7 @@ private fun CustomTipSheet(viewModel: UberViewModel) {
   OutlinedTextField(
     value = text,
     onValueChange = { input -> text = input.filter { it.isDigit() || it == '.' } },
-    prefix = { Text("$") },
+    prefix = { Text("R$ ") },
     placeholder = { Text("5.00") },
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     singleLine = true,
@@ -375,7 +375,7 @@ private fun CustomTipSheet(viewModel: UberViewModel) {
     shape = RoundedCornerShape(12.dp),
     modifier = Modifier.fillMaxWidth().height(52.dp),
   ) {
-    Text("Apply tip", style = MaterialTheme.typography.titleMedium)
+    Text("Aplicar gorjeta", style = MaterialTheme.typography.titleMedium)
   }
 }
 

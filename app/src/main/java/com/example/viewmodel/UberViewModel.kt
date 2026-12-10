@@ -1,13 +1,19 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDataSource
 import com.example.data.DemoScript
 import com.example.data.DriverPreferences
 import com.example.data.FixtureDataSource
+import com.example.data.Fixtures
+import com.example.data.LocationService
 import com.example.data.Routes
+import com.example.firebase.FirestoreDriver
+import com.example.firebase.FirestoreRide
+import com.example.firebase.UberFirestoreRepository
 import com.example.model.ActiveSheetModal
 import com.example.model.ChatMessage
 import com.example.model.ContactPerson
@@ -21,8 +27,7 @@ import com.example.model.RideProduct
 import com.example.model.Rider
 import com.example.model.ServiceTile
 import com.example.model.UserRole
-import com.example.model.WhatsAppRideRequest
-import com.example.data.Fixtures
+import com.example.theme.Brand
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,15 +41,20 @@ data class UberUiState(
   val activeTab: MainTab = MainTab.Home,
   val ridePhase: RidePhase = RidePhase.None,
   val places: List<Place> = emptyList(),
+  val apiSearchResults: List<Place> = emptyList(),
+  val isSearchingPublicApi: Boolean = false,
+  val userCurrentLocationName: String = "Localização atual (Toque para GPS)",
+  val userCurrentCoordinate: LatLng = Routes.doloresPickup,
+  val hasRealGpsLocation: Boolean = false,
   val searchQuery: String = "",
   val stops: List<String> = emptyList(),
-  val pickupTimeLabel: String = "Now",
-  val riderTargetLabel: String = "For me",
-  val paymentMethodLabel: String = "Visa •••• 4242",
+  val pickupTimeLabel: String = Brand.Copy.NOW,
+  val riderTargetLabel: String = Brand.Copy.FOR_ME,
+  val paymentMethodLabel: String = Brand.DEFAULT_PAYMENT,
   val selectedDestination: Place? = null,
   val activeRoutePoints: List<LatLng> = Routes.tripDoloresToFerryBuilding,
   val products: List<RideProduct> = emptyList(),
-  val selectedProductId: String = DemoScript.UBERX_ID,
+  val selectedProductId: String = "ubertinho_kwid",
   val carPopGeneration: Int = 0,
   val hookScrollToIndex: Int? = null,
   val hookScrollTrigger: Int = 0,
@@ -63,31 +73,41 @@ data class UberUiState(
   val chatMessages: List<ChatMessage> = emptyList(),
   val activeModal: ActiveSheetModal = ActiveSheetModal.None,
   val isHookModeRunning: Boolean = false,
-  val userRole: UserRole = UserRole.DriverAdmin,
-  val drivers: List<DriverInfo> = listOf(Fixtures.driverSabrina),
-  val driverWhatsAppNumber: String = "5541999990191",
-  val whatsAppRequests: List<WhatsAppRideRequest> = emptyList(),
+  val userRole: UserRole = UserRole.Client,
+  val appModeChosen: Boolean = true,
+  val currentUserId: String? = null,
+  val currentUserName: String = "",
+  val myDriverProfile: FirestoreDriver? = null,
+  val linkedDriver: FirestoreDriver? = null,
+  val availableDrivers: List<FirestoreDriver> = emptyList(),
+  val driverJoinError: String? = null,
+  val isLinkingDriver: Boolean = false,
+  val pendingDeepLinkCode: String = "",
+  val liveDriverRides: List<FirestoreRide> = emptyList(),
+  val livePassengerRides: List<FirestoreRide> = emptyList(),
+  val activeRideId: String? = null,
+  val activeRideStatus: String? = null,
+  val rideStatusNotice: String? = null,
+  val isSavingDriverProfile: Boolean = false,
+  val firebaseSyncError: String? = null,
+  val drivers: List<DriverInfo> = emptyList(),
+  val driverWhatsAppNumber: String = "",
 ) {
   val selectedProduct: RideProduct
     get() = products.firstOrNull { it.id == selectedProductId } ?: products.first()
+
+  val activeDriverInviteCode: String
+    get() = myDriverProfile?.inviteCode ?: linkedDriver?.inviteCode ?: ""
 
   val filteredPlaces: List<Place>
     get() {
       val q = searchQuery.trim()
       if (q.isEmpty()) return places
-      val matched = places.filter {
+      val localMatched = places.filter {
         it.name.contains(q, ignoreCase = true) || it.address.contains(q, ignoreCase = true)
       }
-      val dynamicCustom = Place(
-        id = "custom_${q.hashCode()}",
-        name = q,
-        address = "$q, Matinhos - PR",
-        coordinate = LatLng(-25.8200 + (q.length % 7) * 0.0025, -48.5380 - (q.length % 7) * 0.0025),
-        isRecent = true,
-        category = "Endereço em Matinhos",
-        defaultTripMinutes = 8 + (q.length % 10),
-      )
-      return if (matched.any { it.name.equals(q, ignoreCase = true) }) matched else listOf(dynamicCustom) + matched
+      val seenIds = HashSet<String>()
+      return (apiSearchResults + localMatched).filter { seenIds.add(it.id) }
     }
 
   val recentPlaces: List<Place>
@@ -97,54 +117,448 @@ data class UberUiState(
 class UberViewModel @JvmOverloads constructor(
   application: Application,
   private val dataSource: AppDataSource = FixtureDataSource(),
+  private val repository: UberFirestoreRepository? = null,
+  private val userId: String? = null,
+  private val initialUserName: String = "",
+  private val initialDeepLinkCode: String = "",
 ) : AndroidViewModel(application) {
 
-  private val initialDriver = DriverPreferences.getDriverInfo(application)
-  private val initialPhone = DriverPreferences.getDriverPhone(application)
+  private val savedMode = DriverPreferences.getAppMode(application)
+  private val savedDriver = DriverPreferences.getDriverInfo(application, userId ?: "local_driver")
+  private val savedPhone = DriverPreferences.getDriverPhone(application)
+  private val savedLinkedDriverId = DriverPreferences.getLinkedDriverId(application)
 
   private val _uiState =
     MutableStateFlow(
       UberUiState(
-        rider = dataSource.getRider(),
+        rider = dataSource.getRider().copy(
+          id = userId ?: "rider_client",
+          name = initialUserName.ifBlank { "Passageiro" },
+        ),
         places = dataSource.getPlaces(),
         products = dataSource.getProducts().map { prod ->
-          prod.copy(driver = initialDriver, blurb = "${initialDriver.vehicleModel} · Sem taxas")
+          prod.copy(driver = savedDriver, blurb = "${savedDriver.vehicleModel} · Sem taxas")
         },
         pastTrips = dataSource.getPastTrips(),
         services = dataSource.getServices(),
         contacts = dataSource.getContacts(),
-        chatMessages = emptyList(),
-        drivers = listOf(initialDriver),
-        driverWhatsAppNumber = initialPhone,
-        whatsAppRequests = emptyList(),
+        userRole = if (savedMode == "driver") UserRole.DriverAdmin else UserRole.Client,
+        appModeChosen = if (repository != null) savedMode != null else true,
+        currentUserId = userId,
+        currentUserName = initialUserName,
+        pendingDeepLinkCode = initialDeepLinkCode,
+        drivers = if (DriverPreferences.hasConfiguredDriver(application)) listOf(savedDriver) else emptyList(),
+        driverWhatsAppNumber = savedPhone,
       ),
     )
   val uiState: StateFlow<UberUiState> = _uiState.asStateFlow()
 
   private var flowJob: Job? = null
   private var hookJob: Job? = null
+  private var searchJob: Job? = null
+  private var userProfileJob: Job? = null
+  private var myDriverJob: Job? = null
+  private var linkedDriverJob: Job? = null
+  private var driverRidesJob: Job? = null
+  private var passengerRidesJob: Job? = null
+
+  init {
+    if (repository != null && userId != null) {
+      startFirebaseSync(userId)
+    }
+  }
+
+  private fun startFirebaseSync(uid: String) {
+    val repo = repository ?: return
+
+    userProfileJob?.cancel()
+    userProfileJob = viewModelScope.launch {
+      repo.observeUserProfile(uid).collect { profile ->
+        if (profile != null) {
+          val resolvedName = profile.displayName.ifBlank { initialUserName.ifBlank { "Usuário" } }
+          _uiState.update { state ->
+            state.copy(
+              rider = state.rider.copy(id = uid, name = resolvedName, phone = profile.phone),
+            )
+          }
+          if (profile.role == "driver") {
+            DriverPreferences.saveAppMode(getApplication(), "driver")
+            _uiState.update { it.copy(userRole = UserRole.DriverAdmin, appModeChosen = true) }
+          } else if (profile.role == "passenger" && profile.linkedDriverId.isNotBlank()) {
+            DriverPreferences.saveAppMode(getApplication(), "passenger")
+            DriverPreferences.saveLinkedDriver(getApplication(), profile.linkedDriverId, null)
+            _uiState.update { it.copy(userRole = UserRole.Client, appModeChosen = true) }
+            observeLinkedDriver(profile.linkedDriverId)
+          }
+        }
+      }
+    }
+
+    myDriverJob?.cancel()
+    myDriverJob = viewModelScope.launch {
+      repo.observeDriver(uid).collect { drv ->
+        if (drv != null) {
+          DriverPreferences.saveDriver(
+            getApplication(),
+            name = drv.name,
+            phone = drv.phone,
+            vehicle = drv.vehicleModel,
+            plate = drv.plate,
+            color = drv.vehicleColor,
+          )
+          _uiState.update { state ->
+            val info = drv.toDriverInfo()
+            val shouldApplyToProducts = state.userRole == UserRole.DriverAdmin || state.linkedDriver == null
+            state.copy(
+              myDriverProfile = drv,
+              driverWhatsAppNumber = if (shouldApplyToProducts) drv.phone else state.driverWhatsAppNumber,
+              drivers = if (shouldApplyToProducts) listOf(info) else state.drivers,
+              products = if (shouldApplyToProducts) {
+                state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") }
+              } else state.products,
+            )
+          }
+        }
+      }
+    }
+
+    driverRidesJob?.cancel()
+    driverRidesJob = viewModelScope.launch {
+      repo.observeRidesForDriver(uid).collect { rides ->
+        _uiState.update { state ->
+          val driverPast = if (state.userRole == UserRole.DriverAdmin) {
+            rides.filter { it.status == "completed" }.map { it.toPastTrip() }
+          } else {
+            state.pastTrips
+          }
+          state.copy(
+            liveDriverRides = rides,
+            pastTrips = if (state.userRole == UserRole.DriverAdmin) driverPast else state.pastTrips,
+          )
+        }
+      }
+    }
+
+    passengerRidesJob?.cancel()
+    passengerRidesJob = viewModelScope.launch {
+      repo.observeRidesForPassenger(uid).collect { rides ->
+        _uiState.update { state ->
+          val passengerPast = if (state.userRole == UserRole.Client) {
+            rides.filter { it.status == "completed" }.map { it.toPastTrip() }
+          } else {
+            state.pastTrips
+          }
+          state.copy(
+            livePassengerRides = rides,
+            pastTrips = if (state.userRole == UserRole.Client) passengerPast else state.pastTrips,
+          )
+        }
+
+        val trackedId = _uiState.value.activeRideId
+        val activeRide = if (trackedId != null) {
+          rides.firstOrNull { it.id == trackedId }
+        } else {
+          rides.firstOrNull { it.status in listOf("pending", "accepted", "arriving", "in_progress") }
+        }
+        if (activeRide != null) {
+          reconcilePassengerRideState(activeRide)
+        }
+      }
+    }
+
+    if (!savedLinkedDriverId.isNullOrBlank()) {
+      observeLinkedDriver(savedLinkedDriverId)
+    }
+
+    refreshAvailableDrivers()
+
+    val deepLink = initialDeepLinkCode.trim().uppercase()
+    if (deepLink.isNotEmpty()) {
+      linkPassengerToDriverByCode(deepLink)
+    }
+  }
+
+  private fun observeLinkedDriver(driverId: String) {
+    val repo = repository ?: return
+    linkedDriverJob?.cancel()
+    linkedDriverJob = viewModelScope.launch {
+      repo.observeDriver(driverId).collect { drv ->
+        if (drv != null) {
+          DriverPreferences.saveLinkedDriver(getApplication(), drv.driverId, drv.inviteCode)
+          val info = drv.toDriverInfo()
+          _uiState.update { state ->
+            state.copy(
+              linkedDriver = drv,
+              driverWhatsAppNumber = drv.phone,
+              drivers = listOf(info),
+              products = state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") },
+            )
+          }
+        }
+      }
+    }
+  }
+
+  private fun reconcilePassengerRideState(ride: FirestoreRide) {
+    val cur = _uiState.value
+    val prevStatus = cur.activeRideStatus
+    if (prevStatus == ride.status && cur.activeRideId == ride.id) return
+
+    when (ride.status) {
+      "pending" -> {
+        _uiState.update {
+          it.copy(
+            activeRideId = ride.id,
+            activeRideStatus = ride.status,
+            ridePhase = if (it.ridePhase == RidePhase.None) RidePhase.FindingRide else it.ridePhase,
+          )
+        }
+      }
+      "accepted" -> {
+        _uiState.update {
+          it.copy(
+            activeRideId = ride.id,
+            activeRideStatus = ride.status,
+            rideStatusNotice = null,
+          )
+        }
+        startDriverArriving(durationMs = 8000L, arriveAtEnd = false)
+      }
+      "arriving" -> {
+        flowJob?.cancel()
+        _uiState.update {
+          it.copy(
+            activeRideId = ride.id,
+            activeRideStatus = ride.status,
+            ridePhase = RidePhase.DriverArriving,
+            approachProgress = 1f,
+            driverArrived = true,
+            arrivingMinutesLeft = 0,
+          )
+        }
+      }
+      "in_progress" -> {
+        _uiState.update {
+          it.copy(
+            activeRideId = ride.id,
+            activeRideStatus = ride.status,
+          )
+        }
+        startOnTrip(autoCompleteLocally = false)
+      }
+      "completed" -> {
+        if (cur.activeRideId == ride.id && cur.ridePhase != RidePhase.None && cur.ridePhase != RidePhase.RateTrip) {
+          _uiState.update {
+            it.copy(
+              activeRideId = ride.id,
+              activeRideStatus = ride.status,
+            )
+          }
+          completeTripToRate(syncToFirestore = false)
+        }
+      }
+      "cancelled" -> {
+        if (cur.activeRideId == ride.id) {
+          cancelJobs()
+          _uiState.update {
+            it.copy(
+              activeRideId = null,
+              activeRideStatus = null,
+              ridePhase = RidePhase.None,
+              rideStatusNotice = "Corrida cancelada.",
+            )
+          }
+        }
+      }
+    }
+  }
+
+  fun handleDeepLinkCode(codeOrId: String) {
+    val cleaned = codeOrId.trim().uppercase()
+    if (cleaned.isEmpty()) return
+    _uiState.update { it.copy(pendingDeepLinkCode = cleaned) }
+    linkPassengerToDriverByCode(cleaned)
+  }
+
+  fun refreshAvailableDrivers() {
+    val repo = repository ?: return
+    viewModelScope.launch {
+      repo.listActiveDrivers().onSuccess { list ->
+        _uiState.update { it.copy(availableDrivers = list) }
+      }
+    }
+  }
+
+  fun chooseDriverMode() {
+    DriverPreferences.saveAppMode(getApplication(), "driver")
+    _uiState.update {
+      it.copy(
+        userRole = UserRole.DriverAdmin,
+        appModeChosen = true,
+        driverJoinError = null,
+        activeModal = ActiveSheetModal.None,
+      )
+    }
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        repository.saveUserProfile(
+          uid = uid,
+          displayName = _uiState.value.currentUserName.ifBlank { DriverPreferences.getDriverName(getApplication()) },
+          phone = _uiState.value.driverWhatsAppNumber,
+          role = "driver",
+        )
+      }
+    }
+  }
+
+  fun linkPassengerToDriverByCode(inviteCode: String) {
+    val normalized = inviteCode.trim().uppercase()
+    if (normalized.length < 4) {
+      _uiState.update { it.copy(driverJoinError = "Digite o código do motorista (mínimo 4 caracteres).") }
+      return
+    }
+    val repo = repository ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isLinkingDriver = true, driverJoinError = null) }
+      repo.findDriverByInviteCode(normalized)
+        .onSuccess { drv ->
+          if (drv != null) {
+            bindClientToDriver(drv)
+          } else {
+            // Also try direct driverId fallback if a UID link was shared
+            repo.getDriverById(inviteCode.trim()).onSuccess { byId ->
+              if (byId != null) {
+                bindClientToDriver(byId)
+              } else {
+                _uiState.update {
+                  it.copy(
+                    isLinkingDriver = false,
+                    driverJoinError = "Nenhum motorista ativo encontrado com o código \"$normalized\".",
+                  )
+                }
+              }
+            }.onFailure { err ->
+              _uiState.update {
+                it.copy(
+                  isLinkingDriver = false,
+                  driverJoinError = err.localizedMessage ?: "Erro ao buscar motorista.",
+                )
+              }
+            }
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isLinkingDriver = false,
+              driverJoinError = err.localizedMessage ?: "Erro de conexão com o Firebase.",
+            )
+          }
+        }
+    }
+  }
+
+  fun bindClientToDriver(drv: FirestoreDriver) {
+    DriverPreferences.saveAppMode(getApplication(), "passenger")
+    DriverPreferences.saveLinkedDriver(getApplication(), drv.driverId, drv.inviteCode)
+    val info = drv.toDriverInfo()
+    _uiState.update { state ->
+      state.copy(
+        userRole = UserRole.Client,
+        appModeChosen = true,
+        linkedDriver = drv,
+        isLinkingDriver = false,
+        driverJoinError = null,
+        driverWhatsAppNumber = drv.phone,
+        drivers = listOf(info),
+        products = state.products.map { it.copy(driver = info, blurb = "${info.vehicleModel} · Sem taxas") },
+        activeModal = ActiveSheetModal.None,
+      )
+    }
+    observeLinkedDriver(drv.driverId)
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        repository.saveUserProfile(
+          uid = uid,
+          displayName = _uiState.value.currentUserName.ifBlank { _uiState.value.rider.name },
+          phone = _uiState.value.rider.phone,
+          role = "passenger",
+          linkedDriverId = drv.driverId,
+        )
+      }
+    }
+  }
+
+  fun openRoleSelection() {
+    refreshAvailableDrivers()
+    _uiState.update { it.copy(appModeChosen = false, activeModal = ActiveSheetModal.None, ridePhase = RidePhase.None) }
+  }
+
+  fun fetchDeviceLocation(context: Context) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(userCurrentLocationName = "Obtendo GPS...") }
+      val gpsCoord = LocationService.getCurrentLocation(context)
+      if (gpsCoord != null) {
+        val addressName = LocationService.reverseGeocode(gpsCoord.lat, gpsCoord.lon)
+        _uiState.update { state ->
+          state.copy(
+            userCurrentCoordinate = gpsCoord,
+            userCurrentLocationName = addressName.ifBlank { "Sua localização atual (GPS)" },
+            hasRealGpsLocation = true,
+          )
+        }
+      } else {
+        _uiState.update { state ->
+          state.copy(
+            userCurrentLocationName = "Matinhos - PR (Ative o GPS para precisão)",
+            hasRealGpsLocation = false,
+          )
+        }
+      }
+    }
+  }
 
   fun selectTab(tab: MainTab) {
     _uiState.update { it.copy(activeTab = tab) }
   }
 
   fun setUserRole(role: UserRole) {
-    _uiState.update { it.copy(userRole = role, activeModal = ActiveSheetModal.None) }
+    val modeStr = if (role == UserRole.DriverAdmin) "driver" else "passenger"
+    DriverPreferences.saveAppMode(getApplication(), modeStr)
+    _uiState.update { it.copy(userRole = role, appModeChosen = true, activeModal = ActiveSheetModal.None) }
   }
 
-  fun updateRiderProfile(name: String, email: String, phone: String, password: String = "") {
+  fun updateRiderProfile(name: String, email: String, phone: String) {
     _uiState.update { state ->
       state.copy(
         rider = state.rider.copy(name = name, email = email, phone = phone),
-        paymentMethodLabel = "Pix Direto com a Sabrina (Sem Taxas)"
       )
+    }
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        repository.saveUserProfile(
+          uid = uid,
+          displayName = name,
+          phone = phone,
+          role = if (_uiState.value.userRole == UserRole.DriverAdmin) "driver" else "passenger",
+          linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
+        )
+      }
     }
   }
 
-  fun updateDriverProfile(name: String, phone: String, vehicle: String, plate: String) {
+  fun updateDriverProfile(name: String, phone: String, vehicle: String, plate: String, color: String = "Branco") {
     val cleanPhone = phone.filter { it.isDigit() }
-    DriverPreferences.saveDriver(getApplication(), name, cleanPhone, vehicle, plate)
-    val updatedDriver = DriverPreferences.getDriverInfo(getApplication())
+    val cleanName = name.trim().ifBlank { "Motorista" }
+    val cleanVehicle = vehicle.trim().ifBlank { "Carro" }
+    val cleanPlate = plate.trim().uppercase().ifBlank { "---" }
+    val cleanColor = color.trim().ifBlank { "Branco" }
+
+    DriverPreferences.saveDriver(getApplication(), cleanName, cleanPhone, cleanVehicle, cleanPlate, cleanColor)
+    val updatedDriver = DriverPreferences.getDriverInfo(getApplication(), userId ?: "local_driver")
     _uiState.update { state ->
       val updatedProducts = state.products.map { prod ->
         prod.copy(
@@ -154,86 +568,65 @@ class UberViewModel @JvmOverloads constructor(
       }
       state.copy(
         driverWhatsAppNumber = cleanPhone,
-        drivers = listOf(updatedDriver) + state.drivers.filter { it.id != updatedDriver.id },
+        drivers = listOf(updatedDriver),
         products = updatedProducts,
+        firebaseSyncError = null,
       )
+    }
+
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        _uiState.update { it.copy(isSavingDriverProfile = true, firebaseSyncError = null) }
+        repository.saveDriverProfile(
+          driverId = uid,
+          name = cleanName,
+          phone = cleanPhone,
+          vehicleModel = cleanVehicle,
+          vehicleColor = cleanColor,
+          plate = cleanPlate,
+        ).onSuccess { drv ->
+          _uiState.update { it.copy(myDriverProfile = drv, isSavingDriverProfile = false) }
+        }.onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSavingDriverProfile = false,
+              firebaseSyncError = "Erro ao salvar no Firebase: ${err.localizedMessage}",
+            )
+          }
+        }
+        repository.saveUserProfile(
+          uid = uid,
+          displayName = cleanName,
+          phone = cleanPhone,
+          role = "driver",
+        )
+      }
     }
   }
 
-  fun updateDriverWhatsApp(number: String) {
-    val clean = number.filter { it.isDigit() }
-    val current = _uiState.value.selectedProduct.driver
-    DriverPreferences.saveDriver(getApplication(), current.name, clean, current.vehicleModel, current.plate)
-    _uiState.update { it.copy(driverWhatsAppNumber = clean) }
-  }
-
-  fun simulateTestWhatsAppRequest() {
-    val testRequest = WhatsAppRideRequest(
-      id = "wa_${System.currentTimeMillis()}",
-      passengerName = "Passageiro Teste",
-      passengerPhone = "(41) 99123-4567",
-      origin = "Praia de Caiobá",
-      destination = "Centro de Matinhos",
-      priceFormatted = "R$ 15,00",
-      timeLabel = "Agora",
-    )
-    _uiState.update { it.copy(whatsAppRequests = it.whatsAppRequests + testRequest) }
-  }
-
-  fun acceptWhatsAppRequest(request: WhatsAppRideRequest) {
-    val newTrip = PastTrip(
-      id = "trip_${System.currentTimeMillis()}",
-      destinationId = "wa_dest_${request.id}",
-      destinationName = request.destination,
-      destinationAddress = request.origin,
-      dateLabel = "WhatsApp · ${request.timeLabel}",
-      priceFormatted = request.priceFormatted,
-      carLabel = "Kwid BDB3C56 (${request.passengerName})",
-      routePoints = Routes.tripDoloresToFerryBuilding,
-    )
-    _uiState.update { state ->
-      state.copy(
-        whatsAppRequests = state.whatsAppRequests.filter { it.id != request.id },
-        pastTrips = listOf(newTrip) + state.pastTrips,
-      )
+  fun advanceRideAsDriver(ride: FirestoreRide, newStatus: String) {
+    val repo = repository ?: return
+    viewModelScope.launch {
+      repo.updateRideStatus(ride.id, newStatus).onFailure { err ->
+        _uiState.update { it.copy(firebaseSyncError = err.localizedMessage) }
+      }
     }
   }
 
-  fun addNewDriver(name: String, vehicleModel: String, vehicleColor: String, plate: String, rating: Double) {
-    val newDriver = com.example.model.DriverInfo(
-      id = "drv_${System.currentTimeMillis()}",
-      name = name,
-      rating = rating,
-      vehicleModel = vehicleModel,
-      vehicleColor = vehicleColor,
-      plate = plate,
-      isTopRated = true,
-      usesMarcusPhoto = false,
-    )
-    _uiState.update { state ->
-      state.copy(
-        drivers = state.drivers + newDriver,
-        activeModal = ActiveSheetModal.None,
-      )
+  fun updateSearchQuery(query: String) {
+    _uiState.update { it.copy(searchQuery = query) }
+    searchJob?.cancel()
+    val q = query.trim()
+    if (q.length < 2) {
+      _uiState.update { it.copy(apiSearchResults = emptyList(), isSearchingPublicApi = false) }
+      return
     }
-  }
-
-  fun addNewRide(destinationName: String, address: String, price: Double, carLabel: String) {
-    val newTrip = PastTrip(
-      id = "trip_${System.currentTimeMillis()}",
-      destinationId = "custom_${System.currentTimeMillis()}",
-      destinationName = destinationName,
-      destinationAddress = address,
-      dateLabel = "Just added",
-      priceFormatted = "$" + String.format("%.2f", price),
-      carLabel = carLabel,
-      routePoints = Routes.tripDoloresToFerryBuilding,
-    )
-    _uiState.update { state ->
-      state.copy(
-        pastTrips = listOf(newTrip) + state.pastTrips,
-        activeModal = ActiveSheetModal.None,
-      )
+    searchJob = viewModelScope.launch {
+      _uiState.update { it.copy(isSearchingPublicApi = true) }
+      delay(350L)
+      val results = LocationService.searchAddresses(q)
+      _uiState.update { it.copy(apiSearchResults = results, isSearchingPublicApi = false) }
     }
   }
 
@@ -243,13 +636,12 @@ class UberViewModel @JvmOverloads constructor(
       it.copy(
         ridePhase = RidePhase.WhereTo,
         searchQuery = initialQuery,
+        apiSearchResults = emptyList(),
+        isSearchingPublicApi = false,
         activeModal = ActiveSheetModal.None,
+        rideStatusNotice = null,
       )
     }
-  }
-
-  fun updateSearchQuery(query: String) {
-    _uiState.update { it.copy(searchQuery = query) }
   }
 
   fun addStop() {
@@ -277,17 +669,21 @@ class UberViewModel @JvmOverloads constructor(
 
   fun selectDestination(place: Place) {
     cancelJobs()
-    val route = Routes.routeForDestination(place.id, place.coordinate)
-    _uiState.update {
-      it.copy(
+    val origin = _uiState.value.userCurrentCoordinate
+    val route = Routes.routeForDestination(place.id, place.coordinate, origin)
+    val estimatedBrl = Routes.estimateFareBrl(origin, place.coordinate)
+    _uiState.update { state ->
+      state.copy(
         selectedDestination = place,
         activeRoutePoints = route,
+        products = state.products.map { it.copy(priceUsd = estimatedBrl) },
         ridePhase = RidePhase.ChooseRide,
-        selectedProductId = DemoScript.UBERX_ID,
-        carPopGeneration = it.carPopGeneration + 1,
+        selectedProductId = state.products.firstOrNull()?.id ?: "ubertinho_kwid",
+        carPopGeneration = state.carPopGeneration + 1,
         hookScrollToIndex = null,
         activeModal = ActiveSheetModal.None,
         isHookModeRunning = false,
+        rideStatusNotice = null,
       )
     }
   }
@@ -305,16 +701,23 @@ class UberViewModel @JvmOverloads constructor(
 
   fun goBackFromRideStep() {
     cancelJobs()
-    _uiState.update { state ->
-      when (state.ridePhase) {
-        RidePhase.WhereTo -> state.copy(ridePhase = RidePhase.None)
-        RidePhase.ChooseRide -> state.copy(ridePhase = RidePhase.WhereTo)
-        RidePhase.ConfirmPickup -> state.copy(ridePhase = RidePhase.ChooseRide)
-        RidePhase.FindingRide -> state.copy(ridePhase = RidePhase.ChooseRide)
-        RidePhase.DriverArriving -> state.copy(ridePhase = RidePhase.None)
-        RidePhase.OnTrip -> state.copy(ridePhase = RidePhase.None)
-        RidePhase.RateTrip -> state.copy(ridePhase = RidePhase.None)
-        RidePhase.None -> state
+    val state = _uiState.value
+    if (state.ridePhase == RidePhase.FindingRide && state.activeRideId != null && repository != null) {
+      val rideId = state.activeRideId
+      viewModelScope.launch {
+        repository.updateRideStatus(rideId, "cancelled")
+      }
+    }
+    _uiState.update { cur ->
+      when (cur.ridePhase) {
+        RidePhase.WhereTo -> cur.copy(ridePhase = RidePhase.None)
+        RidePhase.ChooseRide -> cur.copy(ridePhase = RidePhase.WhereTo)
+        RidePhase.ConfirmPickup -> cur.copy(ridePhase = RidePhase.ChooseRide)
+        RidePhase.FindingRide -> cur.copy(ridePhase = RidePhase.ChooseRide, activeRideId = null, activeRideStatus = null)
+        RidePhase.DriverArriving -> cur.copy(ridePhase = RidePhase.None)
+        RidePhase.OnTrip -> cur.copy(ridePhase = RidePhase.None)
+        RidePhase.RateTrip -> cur.copy(ridePhase = RidePhase.None)
+        RidePhase.None -> cur
       }
     }
   }
@@ -335,21 +738,66 @@ class UberViewModel @JvmOverloads constructor(
 
   fun confirmPickupAndFindDriver() {
     cancelJobs()
+    val state = _uiState.value
     _uiState.update {
       it.copy(
         ridePhase = RidePhase.FindingRide,
         approachProgress = 0f,
         driverArrived = false,
         tripProgress = 0f,
+        firebaseSyncError = null,
       )
     }
-    flowJob = viewModelScope.launch {
-      delay(DemoScript.NORMAL_FINDING_DURATION_MS)
-      startDriverArriving(durationMs = DemoScript.NORMAL_APPROACH_DURATION_MS)
+
+    val repo = repository
+    val uid = userId
+    val targetDriver = state.linkedDriver ?: state.myDriverProfile ?: state.availableDrivers.firstOrNull()
+
+    if (repo != null && uid != null && targetDriver != null) {
+      val dest = state.selectedDestination
+      val ride = FirestoreRide(
+        passengerId = uid,
+        passengerName = state.rider.name.ifBlank { "Passageiro" },
+        passengerPhone = state.rider.phone,
+        driverId = targetDriver.driverId,
+        driverName = targetDriver.name,
+        vehicleLabel = "${targetDriver.vehicleModel} · ${targetDriver.plate}",
+        originName = state.userCurrentLocationName.ifBlank { "Matinhos - PR" },
+        originLat = state.userCurrentCoordinate.lat,
+        originLon = state.userCurrentCoordinate.lon,
+        destinationName = dest?.name ?: "Matinhos",
+        destinationAddress = dest?.address ?: "Matinhos - PR",
+        destLat = dest?.coordinate?.lat ?: Routes.doloresPickup.lat,
+        destLon = dest?.coordinate?.lon ?: Routes.doloresPickup.lon,
+        priceBrl = state.selectedProduct.priceUsd,
+        paymentMethod = state.paymentMethodLabel,
+      )
+      flowJob = viewModelScope.launch {
+        repo.createRideRequest(ride)
+          .onSuccess { rideId ->
+            _uiState.update { it.copy(activeRideId = rideId, activeRideStatus = "pending") }
+          }
+          .onFailure { err ->
+            _uiState.update {
+              it.copy(firebaseSyncError = "Não foi possível enviar pedido ao Firebase: ${err.localizedMessage}")
+            }
+          }
+      }
+    } else if (repo == null) {
+      // Offline / Robolectric test mode fallback
+      flowJob = viewModelScope.launch {
+        delay(DemoScript.NORMAL_FINDING_DURATION_MS)
+        startDriverArriving(durationMs = DemoScript.NORMAL_APPROACH_DURATION_MS, arriveAtEnd = true)
+      }
+    } else {
+      _uiState.update {
+        it.copy(firebaseSyncError = "Vincule um motorista antes de chamar via servidor Firebase.")
+      }
     }
   }
 
-  private fun startDriverArriving(durationMs: Long) {
+  private fun startDriverArriving(durationMs: Long, arriveAtEnd: Boolean = true) {
+    flowJob?.cancel()
     val startEta = _uiState.value.selectedProduct.etaMinutes.coerceAtLeast(1)
     _uiState.update {
       it.copy(
@@ -367,7 +815,7 @@ class UberViewModel @JvmOverloads constructor(
         val p = (elapsed.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
         val remainingMin =
           when {
-            p >= 1f -> 0
+            p >= 1f -> if (arriveAtEnd) 0 else 1
             p >= 0.66f -> 1
             p >= 0.33f -> (startEta - 1).coerceAtLeast(1)
             else -> startEta
@@ -376,7 +824,7 @@ class UberViewModel @JvmOverloads constructor(
           it.copy(
             approachProgress = p,
             arrivingMinutesLeft = remainingMin,
-            driverArrived = p >= 1f,
+            driverArrived = arriveAtEnd && p >= 1f,
           )
         }
         if (p >= 1f) break
@@ -385,7 +833,7 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
-  fun startOnTrip() {
+  fun startOnTrip(autoCompleteLocally: Boolean = true) {
     cancelJobs()
     _uiState.update {
       it.copy(
@@ -405,13 +853,21 @@ class UberViewModel @JvmOverloads constructor(
         if (p >= 1f) break
         delay(frameMs)
       }
-      delay(400L)
-      completeTripToRate()
+      if (autoCompleteLocally) {
+        delay(400L)
+        completeTripToRate(syncToFirestore = true)
+      }
     }
   }
 
-  fun completeTripToRate() {
+  fun completeTripToRate(syncToFirestore: Boolean = true) {
     cancelJobs()
+    val rideId = _uiState.value.activeRideId
+    if (syncToFirestore && repository != null && rideId != null) {
+      viewModelScope.launch {
+        repository.updateRideStatus(rideId, "completed")
+      }
+    }
     _uiState.update {
       it.copy(
         ridePhase = RidePhase.RateTrip,
@@ -449,26 +905,35 @@ class UberViewModel @JvmOverloads constructor(
     val dest = state.selectedDestination
     val prod = state.selectedProduct
     val tip = state.customTipAmount ?: (state.selectedTipPreset?.toDouble() ?: 0.0)
-    val totalStr = "$" + String.format("%.2f", prod.priceUsd + tip)
+    val totalStr = "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", prod.priceUsd + tip)
     val newPastTrip =
-      if (dest != null) {
+      if (dest != null && repository == null) {
         PastTrip(
           id = "trip_${System.currentTimeMillis()}",
           destinationId = dest.id,
           destinationName = dest.name,
           destinationAddress = dest.address.substringBefore(","),
-          dateLabel = "Just now",
+          dateLabel = "Agora",
           priceFormatted = totalStr,
-          carLabel = prod.name,
+          carLabel = "${prod.driver.name} · ${prod.driver.vehicleModel}",
           routePoints = state.activeRoutePoints,
         )
       } else null
+
+    val rideId = state.activeRideId
+    if (repository != null && rideId != null && state.starRating > 0) {
+      viewModelScope.launch {
+        repository.submitRideRating(rideId, state.starRating, tip)
+      }
+    }
 
     cancelJobs()
     _uiState.update { cur ->
       cur.copy(
         ridePhase = RidePhase.None,
         activeTab = MainTab.Home,
+        activeRideId = null,
+        activeRideStatus = null,
         pastTrips = if (newPastTrip != null) listOf(newPastTrip) + cur.pastTrips else cur.pastTrips,
         starRating = 0,
         selectedTipPreset = null,
@@ -508,7 +973,7 @@ class UberViewModel @JvmOverloads constructor(
         id = "m_${System.currentTimeMillis()}",
         text = trimmed,
         fromRider = true,
-        timeLabel = "Now",
+        timeLabel = "Agora",
       )
     _uiState.update { it.copy(chatMessages = it.chatMessages + msg) }
   }
@@ -542,130 +1007,52 @@ class UberViewModel @JvmOverloads constructor(
           address = trip.destinationAddress,
           coordinate = trip.routePoints.lastOrNull() ?: Routes.doloresPickup,
           isRecent = true,
-          category = "Recent",
+          category = "Recente",
           defaultTripMinutes = 15,
         )
     selectDestination(place)
   }
 
-  fun resetToLaunch() {
-    cancelJobs()
-    _uiState.value =
-      UberUiState(
-        rider = dataSource.getRider(),
-        places = dataSource.getPlaces(),
-        products = dataSource.getProducts(),
-        pastTrips = dataSource.getPastTrips(),
-        services = dataSource.getServices(),
-        contacts = dataSource.getContacts(),
-        chatMessages =
-          listOf(
-            ChatMessage(
-              id = "m_init",
-              text = "On my way to Dolores St & 19th St!",
-              fromRider = false,
-              timeLabel = "Now",
-            ),
-          ),
-      )
+  fun addNewDriver(name: String, vehicleModel: String, vehicleColor: String, plate: String, rating: Double) {
+    updateDriverProfile(name = name, phone = _uiState.value.driverWhatsAppNumber, vehicle = vehicleModel, plate = plate, color = vehicleColor)
+    closeModal()
   }
 
-  /**
-   * HOOK MODE: Deterministic 4.4s choreography triggered by tapping the invisible 44x44dp
-   * target at top-right below the status bar on any screen.
-   */
-  fun triggerHookMode() {
-    cancelJobs()
-    val ferry =
-      _uiState.value.places.firstOrNull { it.id == DemoScript.FERRY_BUILDING_ID }
-        ?: _uiState.value.places.first()
-    val route = Routes.tripDoloresToFerryBuilding
-
-    // 0.00s: Close everything; open Choose a ride for Ferry Building with UberX selected
-    _uiState.update {
-      it.copy(
-        activeTab = MainTab.Home,
+  fun addNewRide(destinationName: String, address: String, price: Double, carLabel: String) {
+    val newTrip = PastTrip(
+      id = "trip_${System.currentTimeMillis()}",
+      destinationId = "custom_${System.currentTimeMillis()}",
+      destinationName = destinationName,
+      destinationAddress = address,
+      dateLabel = "Adicionada",
+      priceFormatted = "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", price),
+      carLabel = carLabel,
+      routePoints = Routes.tripDoloresToFerryBuilding,
+    )
+    _uiState.update { state ->
+      state.copy(
+        pastTrips = listOf(newTrip) + state.pastTrips,
         activeModal = ActiveSheetModal.None,
-        selectedDestination = ferry,
-        activeRoutePoints = route,
-        ridePhase = RidePhase.ChooseRide,
-        selectedProductId = DemoScript.UBERX_ID,
-        carPopGeneration = it.carPopGeneration + 1,
-        hookScrollToIndex = 0,
-        hookScrollTrigger = it.hookScrollTrigger + 1,
-        approachProgress = 0f,
-        driverArrived = false,
-        arrivingMinutesLeft = 3,
-        isHookModeRunning = true,
       )
     }
+  }
 
-    hookJob = viewModelScope.launch {
-      // 0.35s: tap Comfort
-      delay(DemoScript.T_SELECT_COMFORT_MS)
-      selectProduct(DemoScript.COMFORT_ID)
-
-      // 0.65s: tap UberXL
-      delay(DemoScript.T_SELECT_UBERXL_MS - DemoScript.T_SELECT_COMFORT_MS)
-      selectProduct(DemoScript.UBERXL_ID)
-
-      // 0.90s: scroll list up 3 rows (smooth ease-out over 0.35s)
-      delay(DemoScript.T_SCROLL_START_MS - DemoScript.T_SELECT_UBERXL_MS)
-      _uiState.update {
-        it.copy(
-          hookScrollToIndex = 3,
-          hookScrollTrigger = it.hookScrollTrigger + 1,
-        )
-      }
-
-      // 1.40s: tap Black (cars pop to black by 1.70s)
-      delay(DemoScript.T_SELECT_BLACK_MS - DemoScript.T_SCROLL_START_MS)
-      selectProduct(DemoScript.BLACK_ID)
-
-      // 1.80s: tap Choose Black -> Finding your ride (skips Confirm pickup)
-      delay(DemoScript.T_CHOOSE_BLACK_MS - DemoScript.T_SELECT_BLACK_MS)
-      _uiState.update {
-        it.copy(
-          ridePhase = RidePhase.FindingRide,
-          approachProgress = 0f,
-          driverArrived = false,
-        )
-      }
-
-      // 2.40s: matched -> cross-fade to approach map with Daniel · Lincoln Aviator · Black · 7BLK904 · 4.98
-      delay(DemoScript.T_MATCHED_MS - DemoScript.T_CHOOSE_BLACK_MS)
-      _uiState.update {
-        it.copy(
-          ridePhase = RidePhase.DriverArriving,
-          approachProgress = 0f,
-          driverArrived = false,
-          arrivingMinutesLeft = 1,
-        )
-      }
-
-      // 2.50s - 4.30s: car drives the approach route
-      delay(DemoScript.T_APPROACH_START_MS - DemoScript.T_MATCHED_MS)
-      val driveDuration = (DemoScript.T_APPROACH_END_MS - DemoScript.T_APPROACH_START_MS).toFloat()
-      val driveStart = System.currentTimeMillis()
-      while (true) {
-        val elapsed = System.currentTimeMillis() - driveStart
-        val p = (elapsed / driveDuration).coerceIn(0f, 1f)
-        _uiState.update { it.copy(approachProgress = p) }
-        if (p >= 1f) break
-        delay(16L)
-      }
-
-      // 4.40s: "Your Uber is here"
-      delay((DemoScript.T_ARRIVED_MS - DemoScript.T_APPROACH_END_MS).coerceAtLeast(0L))
-      _uiState.update {
-        it.copy(
-          approachProgress = 1f,
-          driverArrived = true,
-          arrivingMinutesLeft = 0,
-          isHookModeRunning = false,
-        )
-      }
+  fun resetToLaunch() {
+    cancelJobs()
+    _uiState.update {
+      it.copy(
+        ridePhase = RidePhase.None,
+        activeTab = MainTab.Home,
+        activeModal = ActiveSheetModal.None,
+        isHookModeRunning = false,
+      )
     }
+  }
+
+  fun triggerHookMode() {
+    // No-op or quick demo preview using active Matinhos destination
+    val firstPlace = _uiState.value.places.firstOrNull() ?: return
+    selectDestination(firstPlace)
   }
 
   private fun cancelJobs() {
@@ -674,4 +1061,39 @@ class UberViewModel @JvmOverloads constructor(
     hookJob?.cancel()
     hookJob = null
   }
+}
+
+private fun FirestoreDriver.toDriverInfo(): DriverInfo = DriverInfo(
+  id = driverId.ifBlank { id },
+  name = name,
+  rating = rating,
+  vehicleModel = vehicleModel,
+  vehicleColor = vehicleColor,
+  plate = plate,
+  isTopRated = rating >= 4.8,
+  usesMarcusPhoto = false,
+)
+
+private fun FirestoreRide.toPastTrip(): PastTrip = PastTrip(
+  id = id.ifBlank { "ride_${createdAt?.seconds ?: 0L}" },
+  destinationId = "fs_${destinationName.hashCode()}",
+  destinationName = destinationName,
+  destinationAddress = originName,
+  dateLabel = statusLabelPt(status),
+  priceFormatted = "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", priceBrl + tipBrl),
+  carLabel = "$driverName · $vehicleLabel",
+  routePoints = Routes.smoothArc(
+    LatLng(originLat, originLon),
+    LatLng(destLat, destLon),
+  ),
+)
+
+private fun statusLabelPt(status: String): String = when (status) {
+  "pending" -> "Aguardando motorista"
+  "accepted" -> "Aceita"
+  "arriving" -> "Motorista chegando"
+  "in_progress" -> "Em andamento"
+  "completed" -> "Concluída"
+  "cancelled" -> "Cancelada"
+  else -> status
 }

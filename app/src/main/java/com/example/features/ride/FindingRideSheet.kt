@@ -46,7 +46,6 @@ fun FindingRideSheet(uiState: UberUiState, viewModel: UberViewModel) {
     )
 
   Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-    // Thin black sweeping progress bar along the sheet's top edge
     Canvas(modifier = Modifier.fillMaxWidth().height(3.5.dp)) {
       drawRect(color = UberColors.Divider, size = size)
       val barW = size.width * 0.34f
@@ -66,10 +65,18 @@ fun FindingRideSheet(uiState: UberUiState, viewModel: UberViewModel) {
       )
       Spacer(Modifier.height(6.dp))
       Text(
-        text = "${driver.vehicleModel} (${driver.plate}) · Conectando com a motorista",
+        text = "${driver.vehicleModel} (${driver.plate}) · Aguardando confirmação em tempo real",
         style = MaterialTheme.typography.bodyMedium,
         color = UberColors.SecondaryText,
       )
+      if (uiState.firebaseSyncError != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+          text = uiState.firebaseSyncError,
+          style = MaterialTheme.typography.bodySmall,
+          color = UberColors.ErrorRed,
+        )
+      }
       Spacer(Modifier.height(18.dp))
       OutlinedButton(
         onClick = { viewModel.goBackFromRideStep() },

@@ -6,48 +6,93 @@ import com.example.model.DriverInfo
 
 object DriverPreferences {
   private const val PREFS_NAME = "ubertinho_driver_prefs"
+  private const val KEY_APP_MODE = "app_mode" // "driver", "passenger", or null
+  private const val KEY_LINKED_DRIVER_ID = "linked_driver_id"
+  private const val KEY_LINKED_INVITE_CODE = "linked_invite_code"
   private const val KEY_PHONE = "driver_phone"
   private const val KEY_NAME = "driver_name"
   private const val KEY_VEHICLE = "driver_vehicle"
+  private const val KEY_COLOR = "driver_color"
   private const val KEY_PLATE = "driver_plate"
 
   fun getPrefs(context: Context): SharedPreferences {
     return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
   }
 
+  fun getAppMode(context: Context): String? {
+    return getPrefs(context).getString(KEY_APP_MODE, null)
+  }
+
+  fun saveAppMode(context: Context, mode: String?) {
+    getPrefs(context).edit().apply {
+      if (mode == null) remove(KEY_APP_MODE) else putString(KEY_APP_MODE, mode)
+    }.apply()
+  }
+
+  fun getLinkedDriverId(context: Context): String? {
+    return getPrefs(context).getString(KEY_LINKED_DRIVER_ID, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun getLinkedInviteCode(context: Context): String? {
+    return getPrefs(context).getString(KEY_LINKED_INVITE_CODE, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun saveLinkedDriver(context: Context, driverId: String?, inviteCode: String?) {
+    getPrefs(context).edit().apply {
+      if (driverId.isNullOrBlank()) remove(KEY_LINKED_DRIVER_ID) else putString(KEY_LINKED_DRIVER_ID, driverId)
+      if (inviteCode.isNullOrBlank()) remove(KEY_LINKED_INVITE_CODE) else putString(KEY_LINKED_INVITE_CODE, inviteCode.trim().uppercase())
+    }.apply()
+  }
+
+  fun hasConfiguredDriver(context: Context): Boolean {
+    return !getPrefs(context).getString(KEY_NAME, null).isNullOrBlank()
+  }
+
   fun getDriverPhone(context: Context): String {
-    return getPrefs(context).getString(KEY_PHONE, "5541999990191") ?: "5541999990191"
+    return getPrefs(context).getString(KEY_PHONE, "") ?: ""
   }
 
   fun getDriverName(context: Context): String {
-    return getPrefs(context).getString(KEY_NAME, "Sabrina Mengarda") ?: "Sabrina Mengarda"
+    return getPrefs(context).getString(KEY_NAME, "Motorista Parceiro") ?: "Motorista Parceiro"
   }
 
   fun getDriverVehicle(context: Context): String {
-    return getPrefs(context).getString(KEY_VEHICLE, "Renault Kwid Intense") ?: "Renault Kwid Intense"
+    return getPrefs(context).getString(KEY_VEHICLE, "Veículo Particular") ?: "Veículo Particular"
+  }
+
+  fun getDriverColor(context: Context): String {
+    return getPrefs(context).getString(KEY_COLOR, "Branco") ?: "Branco"
   }
 
   fun getDriverPlate(context: Context): String {
-    return getPrefs(context).getString(KEY_PLATE, "BDB3C56") ?: "BDB3C56"
+    return getPrefs(context).getString(KEY_PLATE, "---") ?: "---"
   }
 
-  fun saveDriver(context: Context, name: String, phone: String, vehicle: String, plate: String) {
+  fun saveDriver(
+    context: Context,
+    name: String,
+    phone: String,
+    vehicle: String,
+    plate: String,
+    color: String = "Branco",
+  ) {
     val cleanPhone = phone.filter { it.isDigit() }
     getPrefs(context).edit()
       .putString(KEY_NAME, name.trim())
       .putString(KEY_PHONE, cleanPhone)
       .putString(KEY_VEHICLE, vehicle.trim())
-      .putString(KEY_PLATE, plate.trim())
+      .putString(KEY_COLOR, color.trim().ifBlank { "Branco" })
+      .putString(KEY_PLATE, plate.trim().uppercase())
       .apply()
   }
 
-  fun getDriverInfo(context: Context): DriverInfo {
+  fun getDriverInfo(context: Context, driverId: String = "local_driver"): DriverInfo {
     return DriverInfo(
-      id = "drv_active",
+      id = driverId,
       name = getDriverName(context),
       rating = 5.0,
       vehicleModel = getDriverVehicle(context),
-      vehicleColor = "Branco",
+      vehicleColor = getDriverColor(context),
       plate = getDriverPlate(context),
       isTopRated = true,
       usesMarcusPhoto = false,

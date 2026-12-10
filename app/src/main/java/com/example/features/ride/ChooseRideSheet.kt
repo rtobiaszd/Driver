@@ -130,7 +130,7 @@ fun ChooseRideSheet(
           remember(tripMinutes, product.etaMinutes) {
             val cal = Calendar.getInstance()
             cal.add(Calendar.MINUTE, tripMinutes)
-            SimpleDateFormat("h:mm", Locale.US).format(cal.time)
+            SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(cal.time)
           }
 
         Row(
@@ -164,7 +164,7 @@ fun ChooseRideSheet(
               Spacer(Modifier.width(6.dp))
               Icon(
                 imageVector = Icons.Filled.Person,
-                contentDescription = "${product.seats} seats",
+                contentDescription = "${product.seats} lugares",
                 tint = UberColors.Black,
                 modifier = Modifier.size(13.dp),
               )
@@ -175,9 +175,10 @@ fun ChooseRideSheet(
               )
             }
             Text(
-              text = "$dropOffTime · ${product.etaMinutes} min away",
+              text = "$dropOffTime · a ${product.etaMinutes} min · ${product.driver.name}",
               style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
               color = UberColors.Black,
+              maxLines = 1,
             )
             Text(
               text = product.blurb,

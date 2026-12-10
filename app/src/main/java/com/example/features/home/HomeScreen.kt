@@ -60,6 +60,7 @@ fun HomeScreen(
 ) {
   val haptics = LocalHapticFeedback.current
   val topSuggestions = uiState.services.take(4)
+  val activeDriver = uiState.selectedProduct.driver
 
   LazyColumn(
     modifier =
@@ -72,7 +73,58 @@ fun HomeScreen(
     item {
       Spacer(Modifier.height(6.dp))
       UberWordmark(onLongPressReset = { viewModel.resetToLaunch() })
-      Spacer(Modifier.height(18.dp))
+      Spacer(Modifier.height(10.dp))
+
+      // Active Driver Banner showing exactly which driver this client app is bound to
+      Surface(
+        color = UberColors.SelectedRow,
+        shape = RoundedCornerShape(14.dp),
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { viewModel.openRoleSelection() }
+            .testTag("home_linked_driver_banner"),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(Icons.Filled.DirectionsCar, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(20.dp))
+          Spacer(Modifier.width(10.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Motorista: ${activeDriver.name}",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+              color = UberColors.Black,
+            )
+            Text(
+              text = "${activeDriver.vehicleModel} · ${activeDriver.plate}",
+              style = MaterialTheme.typography.bodySmall,
+              color = UberColors.SecondaryText,
+            )
+          }
+          Text(
+            text = "Trocar",
+            style = MaterialTheme.typography.labelMedium,
+            color = UberColors.UberBlue,
+          )
+        }
+      }
+
+      if (uiState.rideStatusNotice != null) {
+        Spacer(Modifier.height(10.dp))
+        Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+          Text(
+            text = uiState.rideStatusNotice,
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.Black,
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
 
       // Big grey "Where to?" bar with white "Now" pill
       Row(
@@ -170,7 +222,6 @@ fun HomeScreen(
 
       Spacer(Modifier.height(14.dp))
 
-      // 4 Suggestion tiles: Ride, Reserve, Courier, Hotel
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -225,7 +276,6 @@ fun HomeScreen(
       Spacer(Modifier.height(22.dp))
     }
 
-    // Recent destinations: Ferry Building, Tartine Bakery, Chase Center
     items(uiState.recentPlaces, key = { it.id }) { place ->
       Row(
         modifier =
@@ -277,7 +327,6 @@ fun HomeScreen(
       HorizontalDivider(color = UberColors.Divider)
     }
 
-    // Black "Uber One" promo card
     item {
       Spacer(Modifier.height(20.dp))
       Surface(
@@ -289,7 +338,7 @@ fun HomeScreen(
             .clip(RoundedCornerShape(18.dp))
             .clickable {
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              viewModel.openModal(ActiveSheetModal.UberOnePromo)
+              viewModel.openWhereTo()
             }
             .testTag("home_uber_one_card"),
       ) {
@@ -307,31 +356,17 @@ fun HomeScreen(
               )
               Spacer(Modifier.width(6.dp))
               Text(
-                text = Brand.Copy.UBER_ONE,
+                text = "Corrida Direta com ${activeDriver.name}",
                 style = MaterialTheme.typography.titleLarge,
                 color = UberColors.White,
               )
             }
             Spacer(Modifier.height(6.dp))
             Text(
-              text =
-                if (uiState.rider.uberOneActive) "Membership active · 6% ride credits enabled"
-                else Brand.Copy.UBER_ONE_SUBTITLE,
+              text = "${activeDriver.vehicleModel} · Placa ${activeDriver.plate} · Sem taxas extras",
               style = MaterialTheme.typography.bodyMedium,
               color = UberColors.White.copy(alpha = 0.82f),
             )
-            Spacer(Modifier.height(14.dp))
-            Surface(
-              color = UberColors.White,
-              shape = RoundedCornerShape(20.dp),
-            ) {
-              Text(
-                text = if (uiState.rider.uberOneActive) "Manage plan" else Brand.Copy.UBER_ONE_CTA,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                color = UberColors.Black,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-              )
-            }
           }
         }
       }

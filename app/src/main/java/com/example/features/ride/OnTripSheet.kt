@@ -47,14 +47,14 @@ fun OnTripSheet(
   uiState: UberUiState,
   viewModel: UberViewModel,
 ) {
-  val destName = uiState.selectedDestination?.name ?: "Ferry Building"
-  val tripMinutes = uiState.selectedDestination?.defaultTripMinutes ?: 18
+  val destName = uiState.selectedDestination?.name ?: "Matinhos"
+  val tripMinutes = uiState.selectedDestination?.defaultTripMinutes ?: 12
   val remainingMinutes = ((1f - uiState.tripProgress) * tripMinutes).toInt().coerceAtLeast(1)
   val arrivalStr =
     remember(remainingMinutes) {
       val cal = Calendar.getInstance()
       cal.add(Calendar.MINUTE, remainingMinutes)
-      SimpleDateFormat("h:mm a", Locale.US).format(cal.time)
+      SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(cal.time)
     }
   val driver = uiState.selectedProduct.driver
 
@@ -89,7 +89,7 @@ fun OnTripSheet(
           color = UberColors.Black,
         )
         Text(
-          text = "Arriving at $arrivalStr · $remainingMinutes min",
+          text = "Chegada às $arrivalStr · $remainingMinutes min",
           style = MaterialTheme.typography.bodyMedium,
           color = UberColors.SecondaryText,
         )

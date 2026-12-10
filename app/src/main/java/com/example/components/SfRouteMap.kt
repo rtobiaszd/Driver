@@ -69,7 +69,7 @@ private data class MapBounds(
 
 private fun computeBounds(points: List<LatLng>, paddingRatio: Double = 0.22): MapBounds {
   if (points.isEmpty()) {
-    return MapBounds(37.752, 37.800, -122.432, -122.382)
+    return MapBounds(-25.845, -25.795, -48.560, -48.515)
   }
   var minLat = Double.MAX_VALUE
   var maxLat = -Double.MAX_VALUE
@@ -150,21 +150,30 @@ fun SfRouteMap(
       label = "pulse_ring",
     )
 
+  val pickupRef = tripRoute.firstOrNull() ?: Routes.doloresPickup
+  val dynamicApproach = remember(pickupRef) {
+    listOf(
+      LatLng(pickupRef.lat - 0.0045, pickupRef.lon - 0.0030),
+      LatLng(pickupRef.lat - 0.0020, pickupRef.lon - 0.0015),
+      pickupRef,
+    )
+  }
+
   // Determine which points to frame above the bottom sheet
   val framedPoints =
-    remember(phase, tripRoute) {
+    remember(phase, tripRoute, pickupRef) {
       when (phase) {
         RidePhase.ConfirmPickup ->
           listOf(
-            LatLng(37.7565, -122.4285),
-            LatLng(37.7615, -122.4230),
+            LatLng(pickupRef.lat - 0.0030, pickupRef.lon - 0.0030),
+            LatLng(pickupRef.lat + 0.0030, pickupRef.lon + 0.0030),
           )
         RidePhase.FindingRide ->
           listOf(
-            LatLng(37.7545, -122.4295),
-            LatLng(37.7630, -122.4205),
+            LatLng(pickupRef.lat - 0.0045, pickupRef.lon - 0.0045),
+            LatLng(pickupRef.lat + 0.0045, pickupRef.lon + 0.0045),
           )
-        RidePhase.DriverArriving -> Routes.approachToDoloresPickup
+        RidePhase.DriverArriving -> dynamicApproach
         else -> tripRoute
       }
     }
@@ -176,7 +185,7 @@ fun SfRouteMap(
   val targetHeading =
     when (phase) {
       RidePhase.DriverArriving ->
-        Routes.headingAtProgress(Routes.approachToDoloresPickup, approachProgress)
+        Routes.headingAtProgress(dynamicApproach, approachProgress)
       RidePhase.OnTrip -> Routes.headingAtProgress(tripRoute, tripProgress)
       else -> 0f
     }
@@ -213,20 +222,19 @@ fun SfRouteMap(
     val destPx = project(destCoord, bounds, frameTopLeft, frameAreaSize)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
-      // 1. SF Bay water along northeast / Embarcadero
-      val bayShore =
+      // 1. Atlantic ocean coastline east of Matinhos / Caiobá
+      val oceanShore =
         listOf(
-          LatLng(37.810, -122.405),
-          LatLng(37.798, -122.392),
-          LatLng(37.788, -122.384),
-          LatLng(37.768, -122.380),
-          LatLng(37.745, -122.375),
-          LatLng(37.745, -122.340),
-          LatLng(37.815, -122.340),
+          LatLng(-25.860, -48.526),
+          LatLng(-25.835, -48.528),
+          LatLng(-25.815, -48.532),
+          LatLng(-25.790, -48.536),
+          LatLng(-25.790, -48.490),
+          LatLng(-25.860, -48.490),
         )
       val waterPath =
         Path().apply {
-          bayShore.forEachIndexed { i, coord ->
+          oceanShore.forEachIndexed { i, coord ->
             val pt = project(coord, bounds, frameTopLeft, frameAreaSize)
             if (i == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
           }
@@ -234,54 +242,34 @@ fun SfRouteMap(
         }
       drawPath(waterPath, color = UberColors.MapWater)
 
-      // 2. SF Parks (Dolores Park, Yerba Buena, South Park, Mission Creek)
-      val parks =
-        listOf(
-          Pair(LatLng(37.7602, -122.4278), LatLng(37.7581, -122.4259)),
-          Pair(LatLng(37.7856, -122.4030), LatLng(37.7836, -122.4002)),
-          Pair(LatLng(37.7820, -122.3948), LatLng(37.7812, -122.3926)),
-          Pair(LatLng(37.7958, -122.3962), LatLng(37.7942, -122.3946)),
-        )
-      parks.forEach { (nw, se) ->
-        val p1 = project(nw, bounds, frameTopLeft, frameAreaSize)
-        val p2 = project(se, bounds, frameTopLeft, frameAreaSize)
-        drawRect(
-          color = UberColors.MapPark,
-          topLeft = Offset(min(p1.x, p2.x), min(p1.y, p2.y)),
-          size = Size((p2.x - p1.x).coerceAtLeast(10f), (p2.y - p1.y).coerceAtLeast(10f)),
-        )
-      }
-
-      // 3. Muted SF street grid (Mission/SoMa/Embarcadero)
+      // 2. Local grid streets around Matinhos bounds
       val roadStrokeMajor = 6.dp.toPx()
       val roadStrokeMinor = 3.dp.toPx()
       val casingStroke = 8.dp.toPx()
 
-      // Mission / Dolores North-South grid streets
-      val nsLons = listOf(-122.4280, -122.4258, -122.4215, -122.4175, -122.4135, -122.4092)
-      nsLons.forEach { lon ->
-        val s = project(LatLng(37.746, lon), bounds, frameTopLeft, frameAreaSize)
-        val e = project(LatLng(37.772, lon), bounds, frameTopLeft, frameAreaSize)
+      val stepLon = (bounds.maxLon - bounds.minLon) / 5.0
+      for (k in 0..5) {
+        val lon = bounds.minLon + stepLon * k
+        val s = project(LatLng(bounds.minLat, lon), bounds, frameTopLeft, frameAreaSize)
+        val e = project(LatLng(bounds.maxLat, lon), bounds, frameTopLeft, frameAreaSize)
         drawLine(UberColors.MapRoadCasing, s, e, strokeWidth = roadStrokeMinor + 2f)
         drawLine(UberColors.MapRoad, s, e, strokeWidth = roadStrokeMinor)
       }
-      val ewLats = listOf(37.7520, 37.7551, 37.7590, 37.7634, 37.7665, 37.7694)
-      ewLats.forEach { lat ->
-        val s = project(LatLng(lat, -122.434), bounds, frameTopLeft, frameAreaSize)
-        val e = project(LatLng(lat, -122.402), bounds, frameTopLeft, frameAreaSize)
+      val stepLat = (bounds.maxLat - bounds.minLat) / 5.0
+      for (k in 0..5) {
+        val lat = bounds.minLat + stepLat * k
+        val s = project(LatLng(lat, bounds.minLon), bounds, frameTopLeft, frameAreaSize)
+        val e = project(LatLng(lat, bounds.maxLon), bounds, frameTopLeft, frameAreaSize)
         drawLine(UberColors.MapRoadCasing, s, e, strokeWidth = roadStrokeMinor + 2f)
         drawLine(UberColors.MapRoad, s, e, strokeWidth = roadStrokeMinor)
       }
 
-      // Major SF arterials: Market St, Mission St, Howard St, Folsom St, Embarcadero
+      // Major coastal avenues
       val arterials =
         listOf(
-          listOf(LatLng(37.7640, -122.4340), LatLng(37.7955, -122.3935)), // Market St
-          listOf(LatLng(37.7600, -122.4195), LatLng(37.7935, -122.3920)), // Mission St
-          listOf(LatLng(37.7710, -122.4130), LatLng(37.7910, -122.3895)), // Howard St
-          listOf(LatLng(37.7690, -122.4070), LatLng(37.7895, -122.3875)), // Folsom St
-          listOf(LatLng(37.7810, -122.3880), LatLng(37.8040, -122.3990)), // Embarcadero
-          listOf(LatLng(37.7860, -122.3940), LatLng(37.7950, -122.3740)), // Bay Bridge
+          listOf(LatLng(-25.850, -48.530), LatLng(-25.795, -48.537)), // Av. Atlântica
+          listOf(LatLng(-25.845, -48.545), LatLng(-25.795, -48.550)), // Av. Juscelino Kubitschek
+          listOf(LatLng(-25.820, -48.558), LatLng(-25.817, -48.531)), // Rua da Matriz / Centro
         )
       arterials.forEach { seg ->
         val p1 = project(seg[0], bounds, frameTopLeft, frameAreaSize)
@@ -305,7 +293,7 @@ fun SfRouteMap(
           style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
       } else if (phase == RidePhase.DriverArriving) {
-        val rem = Routes.remainingSegment(Routes.approachToDoloresPickup, approachProgress)
+        val rem = Routes.remainingSegment(dynamicApproach, approachProgress)
         if (rem.size >= 2) {
           val remPath =
             Path().apply {
@@ -361,7 +349,7 @@ fun SfRouteMap(
 
       // 7. Live moving vehicle on DriverArriving and OnTrip
       if (phase == RidePhase.DriverArriving) {
-        val carCoord = Routes.pointAtProgress(Routes.approachToDoloresPickup, approachProgress)
+        val carCoord = Routes.pointAtProgress(dynamicApproach, approachProgress)
         val carPx = project(carCoord, bounds, frameTopLeft, frameAreaSize)
         drawTopDownMapCar(
           center = carPx,

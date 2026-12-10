@@ -79,7 +79,7 @@ fun DriverArrivingSheet(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        text = if (uiState.driverArrived) Brand.Copy.DRIVER_HERE else Brand.Copy.MEET_AT_PICKUP,
+        text = if (uiState.driverArrived) "${driver.name} chegou!" else "${driver.name} está a caminho",
         style = MaterialTheme.typography.titleLarge,
         color = UberColors.Black,
         modifier = Modifier.weight(1f),
@@ -89,7 +89,7 @@ fun DriverArrivingSheet(
         shape = RoundedCornerShape(8.dp),
       ) {
         Text(
-          text = if (uiState.driverArrived) "Here" else "${uiState.arrivingMinutesLeft} min",
+          text = if (uiState.driverArrived) "No local" else "${uiState.arrivingMinutesLeft} min",
           style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
           color = UberColors.White,
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
