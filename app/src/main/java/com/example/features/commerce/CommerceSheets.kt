@@ -27,8 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Hotel
+import androidx.compose.material.icons.filled.LocalBar
 import androidx.compose.material.icons.filled.LocalGroceryStore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restaurant
@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,8 +73,10 @@ fun formatBrl(amount: Double): String =
 
 fun commerceCategoryLabel(category: String): String = when (category) {
   "food" -> "Comida & Lanchonete"
+  "drinks" -> "Bebidas & Conveniência"
   "market" -> "Mercearia & Mercado"
   "hotel" -> "Hotel & Pousada"
+  "service" -> "Loja & Produtos"
   else -> "Comércio Local"
 }
 
@@ -93,9 +94,8 @@ fun CommerceStoreDetailSheet(
   var pixCopied by remember { mutableStateOf(false) }
   var notes by remember { mutableStateOf("") }
   var paymentMethod by remember(isHotel) {
-    mutableStateOf(if (isHotel) "Pix Direto" else "Pix Direto")
+    mutableStateOf("Pix Direto")
   }
-  var needsDriverDelivery by remember { mutableStateOf(false) }
 
   // Food / market cart state
   val cartQuantities = remember(commerce.commerceId) { mutableStateMapOf<String, Int>() }
@@ -139,6 +139,7 @@ fun CommerceStoreDetailSheet(
         Icon(
           imageVector = when (commerce.category) {
             "food" -> Icons.Filled.Restaurant
+            "drinks" -> Icons.Filled.LocalBar
             "market" -> Icons.Filled.LocalGroceryStore
             "hotel" -> Icons.Filled.Hotel
             else -> Icons.Filled.Storefront
@@ -228,7 +229,7 @@ fun CommerceStoreDetailSheet(
       Spacer(Modifier.height(8.dp))
       OutlinedButton(
         onClick = {
-          val msg = "Olá ${commerce.name}! Vi seu espaço no app Ubertinho Matinhos."
+          val msg = "Olá ${commerce.name}! Vi seu espaço no app Mytinhos."
           val url = "https://api.whatsapp.com/send?phone=${commerce.phone}&text=${URLEncoder.encode(msg, "UTF-8")}"
           try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -347,7 +348,12 @@ fun CommerceStoreDetailSheet(
       }
     } else {
       Text(
-        text = if (commerce.category == "market") "Produtos da Mercearia" else "Cardápio",
+        text = when (commerce.category) {
+          "market" -> "Produtos da Mercearia"
+          "drinks" -> "Cardápio de Bebidas"
+          "service" -> "Produtos da Loja"
+          else -> "Cardápio"
+        },
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
       )
       Spacer(Modifier.height(8.dp))
@@ -427,22 +433,23 @@ fun CommerceStoreDetailSheet(
     }
 
     Spacer(Modifier.height(10.dp))
-    Row(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(10.dp))
-          .clickable { needsDriverDelivery = !needsDriverDelivery }
-          .padding(vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    Surface(
+      color = UberColors.SelectedRow,
+      shape = RoundedCornerShape(10.dp),
+      modifier = Modifier.fillMaxWidth(),
     ) {
-      Checkbox(checked = needsDriverDelivery, onCheckedChange = { needsDriverDelivery = it })
-      Icon(Icons.Filled.DirectionsCar, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(18.dp))
-      Spacer(Modifier.width(6.dp))
-      Text(
-        text = if (isHotel) "Quero motorista Ubertinho até a pousada" else "Solicitar entrega via motorista Ubertinho",
-        style = MaterialTheme.typography.bodySmall,
-      )
+      Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Filled.Storefront, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+          text = if (isHotel) "Reservas e atendimento realizados diretamente pelo hotel/pousada." else "Os pedidos e entregas são por conta da própria loja.",
+          style = MaterialTheme.typography.bodySmall,
+          color = UberColors.Black,
+        )
+      }
     }
 
     Spacer(Modifier.height(8.dp))
@@ -504,7 +511,7 @@ fun CommerceStoreDetailSheet(
             guestsCount = guestsCount,
             notes = notes,
             paymentMethod = paymentMethod,
-            needsDriverDelivery = needsDriverDelivery,
+            needsDriverDelivery = false,
           )
         },
         colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
@@ -535,7 +542,7 @@ fun CommerceStoreDetailSheet(
               deliveryAddress = if (orderType == "pickup") "Retirada em ${commerce.name}" else deliveryAddress,
               notes = notes,
               paymentMethod = paymentMethod,
-              needsDriverDelivery = needsDriverDelivery,
+              needsDriverDelivery = false,
             )
           }
         },
@@ -549,6 +556,153 @@ fun CommerceStoreDetailSheet(
           style = MaterialTheme.typography.titleMedium,
         )
       }
+    }
+    Spacer(Modifier.height(8.dp))
+  }
+}
+
+@Composable
+fun BecomeCommerceCheckoutSheet(
+  uiState: UberUiState,
+  viewModel: UberViewModel,
+) {
+  val context = LocalContext.current
+  val clipboard = LocalClipboardManager.current
+  val pixKey = "r.tobias@hotmail.com.br"
+  var userPhoneInput by remember(uiState.rider.phone) { mutableStateOf(uiState.rider.phone) }
+  var copiedToast by remember { mutableStateOf(false) }
+
+  Column(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .heightIn(max = 560.dp)
+        .verticalScroll(rememberScrollState()),
+  ) {
+    Text(
+      text = "Ser Lojista ou Hotel (30 Dias)",
+      style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+      text = "Plano mensal de R$ 50,00 sem comissão por venda. Os pedidos e entregas são por conta da loja. Como não usamos gateway, o PIX vai direto ao administrador que confere no banco e libera seu painel no Mytinhos.",
+      style = MaterialTheme.typography.bodyMedium,
+      color = UberColors.SecondaryText,
+    )
+    Spacer(Modifier.height(14.dp))
+
+    Surface(
+      color = UberColors.SelectedRow,
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Filled.Check, contentDescription = null, tint = UberColors.EcoGreen, modifier = Modifier.size(20.dp))
+          Spacer(Modifier.width(6.dp))
+          Text("Plano Lojista / Hotel: R$ 50,00 / 30 dias", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+          "• Painel completo para comida, bebidas, lojas, hotéis e pousadas\n• Catálogo de produtos, cardápios e diárias\n• Acompanhamento de pedidos em tempo real (entrega por conta da loja)",
+          style = MaterialTheme.typography.bodySmall,
+          color = UberColors.SecondaryText,
+        )
+      }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Text("Dados para Pagamento PIX", style = MaterialTheme.typography.labelLarge)
+    Spacer(Modifier.height(6.dp))
+
+    Surface(
+      color = UberColors.SelectedRow,
+      shape = RoundedCornerShape(12.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(14.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Chave PIX (E-mail):", style = MaterialTheme.typography.labelSmall, color = UberColors.SecondaryText)
+            Text(pixKey, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = UberColors.Black)
+            Spacer(Modifier.height(2.dp))
+            Text("Titular: Raul Tobias", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+          }
+          Button(
+            onClick = {
+              clipboard.setText(AnnotatedString(pixKey))
+              copiedToast = true
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+          ) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(if (copiedToast) "Copiado!" else "Copiar", style = MaterialTheme.typography.labelMedium)
+          }
+        }
+      }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    OutlinedTextField(
+      value = userPhoneInput,
+      onValueChange = { userPhoneInput = it },
+      label = { Text("WhatsApp da loja / hotel com DDD") },
+      singleLine = true,
+      modifier = Modifier.fillMaxWidth().testTag("become_commerce_phone_input"),
+    )
+
+    if (uiState.commercePixRequestNotice != null) {
+      Spacer(Modifier.height(10.dp))
+      Surface(
+        color = UberColors.EcoGreen.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          text = uiState.commercePixRequestNotice,
+          style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+          color = UberColors.EcoGreen,
+          modifier = Modifier.padding(12.dp),
+        )
+      }
+    }
+
+    Spacer(Modifier.height(16.dp))
+
+    OutlinedButton(
+      onClick = {
+        val userEmail = uiState.rider.email.ifBlank { uiState.currentUserEmail }
+        val userName = uiState.rider.name.ifBlank { "Lojista" }
+        val msg = "Olá Raul! Realizei o PIX de R$ 50,00 para ativar o plano de lojista/hotel no Mytinhos (30 dias).\n\n• Minha Conta/E-mail: $userEmail\n• Nome: $userName\n• WhatsApp: $userPhoneInput\n\nSegue o comprovante para conferência e liberação do painel!"
+        val encoded = URLEncoder.encode(msg, "UTF-8")
+        val url = "https://api.whatsapp.com/send?text=$encoded"
+        try {
+          context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {}
+      },
+      shape = RoundedCornerShape(12.dp),
+      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_send_commerce_pix_whatsapp"),
+    ) {
+      Text("📱 Enviar Comprovante no WhatsApp do Admin", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
+    }
+
+    Spacer(Modifier.height(8.dp))
+
+    Button(
+      onClick = { viewModel.requestCommerceActivationViaPix(userPhoneInput) },
+      colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+      shape = RoundedCornerShape(12.dp),
+      modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirm_become_commerce_button"),
+    ) {
+      Text("Já Fiz o PIX - Solicitar Liberação no App", style = MaterialTheme.typography.labelLarge)
     }
     Spacer(Modifier.height(8.dp))
   }
@@ -578,12 +732,12 @@ fun BecomeCommerceSetupSheet(
         .verticalScroll(rememberScrollState()),
   ) {
     Text(
-      text = if (existing != null) "Meu Comércio / Hotel em Matinhos" else "Cadastrar Comércio ou Hotel",
+      text = if (existing != null) "Minha Loja / Hotel no Mytinhos" else "Cadastrar Loja, Comércio ou Hotel",
       style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
     )
     Spacer(Modifier.height(4.dp))
     Text(
-      text = "Centralize pedidos de comida, mercearia ou reservas de quartos em Matinhos direto no app.",
+      text = "Receba pedidos de comida, bebidas, produtos de lojas ou reservas de quartos. Os pedidos e entregas são por conta da loja.",
       style = MaterialTheme.typography.bodySmall,
       color = UberColors.SecondaryText,
     )
@@ -606,9 +760,10 @@ fun BecomeCommerceSetupSheet(
     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       listOf(
         "food" to "Comida / Lanche",
+        "drinks" to "Bebidas",
         "market" to "Mercearia",
+        "service" to "Loja / Produtos",
         "hotel" to "Hotel / Pousada",
-        "service" to "Outro Comércio",
       ).forEach { (key, label) ->
         val selected = category == key
         Surface(

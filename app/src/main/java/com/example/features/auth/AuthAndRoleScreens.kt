@@ -90,20 +90,20 @@ fun GoogleSignInScreen(
       ) {
         Icon(
           imageVector = Icons.Filled.Person,
-          contentDescription = "Ubertinho",
+          contentDescription = "Mytinhos",
           tint = UberColors.White,
           modifier = Modifier.size(30.dp),
         )
       }
       Spacer(Modifier.height(22.dp))
       Text(
-        text = "Ubertinho",
+        text = "Mytinhos",
         style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold),
         color = UberColors.Black,
       )
       Spacer(Modifier.height(8.dp))
       Text(
-        text = "Entre com sua conta Google. Por padrão todos entram como Cliente e adicionam seu motorista amigo pelo QR Code ou código.",
+        text = "Peça comida, bebidas, produtos de lojas, reserve hotéis e pousadas ou chame corridas com seu motorista amigo em Matinhos.",
         style = MaterialTheme.typography.bodyLarge,
         color = UberColors.SecondaryText,
       )
@@ -143,7 +143,7 @@ fun GoogleSignInScreen(
 
       Spacer(Modifier.height(12.dp))
       Text(
-        text = "Motoristas autorizados também acessam seu painel após entrar com o Google.",
+        text = "Motoristas e lojistas liberados acessam seus painéis diretamente após entrar com o Google.",
         style = MaterialTheme.typography.bodySmall,
         color = UberColors.SecondaryText,
         textAlign = TextAlign.Center,

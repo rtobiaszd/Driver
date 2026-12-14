@@ -74,6 +74,38 @@ data class FirestoreAuthorizedDriver(
 
 @Keep
 @IgnoreExtraProperties
+data class FirestoreAuthorizedCommerce(
+  @DocumentId val id: String = "",
+  val email: String = "",
+  val phone: String = "",
+  val addedByEmail: String = "",
+  @get:PropertyName("isActive")
+  @set:PropertyName("isActive")
+  var isActive: Boolean = true,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+) {
+  fun toCreateMap(): Map<String, Any> = mapOf(
+    "email" to email.trim().lowercase(),
+    "phone" to phone.filter { it.isDigit() }.take(30),
+    "addedByEmail" to addedByEmail.trim().lowercase(),
+    "isActive" to isActive,
+    "createdAt" to FieldValue.serverTimestamp(),
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+
+  fun toUpdateMap(existingCreatedAt: Any): Map<String, Any> = mapOf(
+    "email" to email.trim().lowercase(),
+    "phone" to phone.filter { it.isDigit() }.take(30),
+    "addedByEmail" to addedByEmail.trim().lowercase(),
+    "isActive" to isActive,
+    "createdAt" to existingCreatedAt,
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+}
+
+@Keep
+@IgnoreExtraProperties
 data class FirestoreDriver(
   @DocumentId val id: String = "",
   val driverId: String = "",
@@ -252,7 +284,7 @@ data class FirestoreCommerce(
   val commerceId: String = "",
   val ownerEmail: String = "",
   val name: String = "",
-  val category: String = "food", // food, market, hotel, service
+  val category: String = "food", // food, drinks, market, hotel, service
   val description: String = "",
   val neighborhood: String = "Matinhos",
   val address: String = "",
@@ -271,7 +303,7 @@ data class FirestoreCommerce(
     "commerceId" to commerceId,
     "ownerEmail" to ownerEmail.trim().lowercase().take(160),
     "name" to name.trim().ifBlank { "Comércio Matinhos" }.take(100),
-    "category" to if (category in listOf("food", "market", "hotel", "service")) category else "food",
+    "category" to if (category in listOf("food", "drinks", "market", "hotel", "service")) category else "food",
     "description" to description.trim().take(300),
     "neighborhood" to neighborhood.trim().ifBlank { "Matinhos" }.take(80),
     "address" to address.trim().take(160),
@@ -289,7 +321,7 @@ data class FirestoreCommerce(
     "commerceId" to commerceId,
     "ownerEmail" to ownerEmail.trim().lowercase().take(160),
     "name" to name.trim().ifBlank { "Comércio Matinhos" }.take(100),
-    "category" to if (category in listOf("food", "market", "hotel", "service")) category else "food",
+    "category" to if (category in listOf("food", "drinks", "market", "hotel", "service")) category else "food",
     "description" to description.trim().take(300),
     "neighborhood" to neighborhood.trim().ifBlank { "Matinhos" }.take(80),
     "address" to address.trim().take(160),
@@ -310,7 +342,7 @@ data class FirestoreCommerceItem(
   @DocumentId val id: String = "",
   val commerceId: String = "",
   val commerceName: String = "",
-  val itemType: String = "menu", // menu, grocery, room, service
+  val itemType: String = "menu", // menu, drink, grocery, room, service
   val name: String = "",
   val description: String = "",
   val priceBrl: Double = 0.0,
@@ -323,7 +355,7 @@ data class FirestoreCommerceItem(
   fun toCreateMap(): Map<String, Any> = mapOf(
     "commerceId" to commerceId,
     "commerceName" to commerceName.trim().take(100),
-    "itemType" to if (itemType in listOf("menu", "grocery", "room", "service")) itemType else "menu",
+    "itemType" to if (itemType in listOf("menu", "drink", "grocery", "room", "service")) itemType else "menu",
     "name" to name.trim().ifBlank { "Item" }.take(100),
     "description" to description.trim().take(240),
     "priceBrl" to priceBrl.coerceIn(0.0, 50000.0),
@@ -363,7 +395,7 @@ data class FirestoreCommerceOrder(
     "customerPhone" to customerPhone.filter { it.isDigit() }.take(30),
     "commerceId" to commerceId,
     "commerceName" to commerceName.take(100),
-    "commerceCategory" to if (commerceCategory in listOf("food", "market", "hotel", "service")) commerceCategory else "food",
+    "commerceCategory" to if (commerceCategory in listOf("food", "drinks", "market", "hotel", "service")) commerceCategory else "food",
     "orderType" to if (orderType in listOf("delivery", "pickup", "reservation")) orderType else "delivery",
     "itemsSummary" to itemsSummary.take(500),
     "totalBrl" to totalBrl.coerceAtLeast(0.0),

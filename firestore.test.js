@@ -60,6 +60,18 @@ async function authorizeDriverEmail(email = 'driver1@gmail.com', phone = '554199
   });
 }
 
+async function authorizeCommerceEmail(email = 'lanchonete@matinhos.com', phone = '5541999998888') {
+  const adminDb = dbFor(ADMIN_UID, ADMIN_EMAIL);
+  await adminDb.collection('authorized_commerces').doc(email.toLowerCase()).set({
+    email: email.toLowerCase(),
+    phone,
+    addedByEmail: ADMIN_EMAIL,
+    isActive: true,
+    createdAt: tsNow(),
+    updatedAt: tsNow(),
+  });
+}
+
 async function seedDriver(driverUid = 'driver1', inviteCode = 'SAB123', email = 'driver1@gmail.com') {
   await authorizeDriverEmail(email, '5541999990001');
   const db = dbFor(driverUid, email);
@@ -303,13 +315,45 @@ test('Only super-admin can publish /app_config/latest while authenticated users 
   await assertFails(anonDb.collection('app_config').doc('latest').get());
 });
 
-test('Commerce owners manage their /commerces and /commerce_items while customers create/track /commerce_orders safely', async () => {
+test('Commerce owners require /authorized_commerces PIX approval to manage /commerces and /commerce_items including food, drinks, stores, and hotels', async () => {
   const merchantDb = dbFor('shop1', 'lanchonete@matinhos.com');
+  const drinksDb = dbFor('shop_drinks', 'bebidas@matinhos.com');
   const customerDb = dbFor('rider1', 'maria@gmail.com');
   const intruderDb = dbFor('intruder', 'intruso@gmail.com');
   const anonDb = dbFor(null);
 
   await assertFails(anonDb.collection('commerces').get());
+
+  // Non-admin cannot authorize commerces
+  await assertFails(
+    intruderDb.collection('authorized_commerces').doc('intruso@gmail.com').set({
+      email: 'intruso@gmail.com',
+      phone: '5541999999999',
+      addedByEmail: ADMIN_EMAIL,
+      isActive: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  // Unauthorized user cannot create a commerce profile or item
+  await assertFails(
+    merchantDb.collection('commerces').doc('shop1').set({
+      commerceId: 'shop1',
+      ownerEmail: 'lanchonete@matinhos.com',
+      name: 'Sem Plano PIX',
+      category: 'food',
+      isActive: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  // Super Admin confirms R$ 50 PIX and authorizes merchant & drinks shop
+  await assertSucceeds(authorizeCommerceEmail('lanchonete@matinhos.com', '5541999998888'));
+  await assertSucceeds(authorizeCommerceEmail('bebidas@matinhos.com', '5541999997777'));
+  await assertSucceeds(merchantDb.collection('authorized_commerces').doc('lanchonete@matinhos.com').get());
+  await assertFails(merchantDb.collection('authorized_commerces').get());
 
   await assertFails(
     intruderDb.collection('commerces').doc('shop1').set({
@@ -356,6 +400,33 @@ test('Commerce owners manage their /commerces and /commerce_items while customer
       neighborhood: 'Caiobá',
       phone: '41999998888',
       isActive: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  // Drinks & store categories work for authorized merchants
+  await assertSucceeds(
+    drinksDb.collection('commerces').doc('shop_drinks').set({
+      commerceId: 'shop_drinks',
+      ownerEmail: 'bebidas@matinhos.com',
+      name: 'Adega Caiobá',
+      category: 'drinks',
+      neighborhood: 'Caiobá',
+      phone: '41999997777',
+      isActive: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+  await assertSucceeds(
+    drinksDb.collection('commerce_items').doc('drink1').set({
+      commerceId: 'shop_drinks',
+      commerceName: 'Adega Caiobá',
+      itemType: 'drink',
+      name: 'Água de Coco Gelada',
+      priceBrl: 12.0,
+      isAvailable: true,
       createdAt: tsNow(),
       updatedAt: tsNow(),
     })

@@ -12,7 +12,7 @@ enum class OperationType {
 }
 
 object FirestoreErrorHandler {
-  private const val TAG = "UbertinhoFirestore"
+  private const val TAG = "MytinhosFirestore"
 
   fun handleFirestoreError(
     error: Throwable,

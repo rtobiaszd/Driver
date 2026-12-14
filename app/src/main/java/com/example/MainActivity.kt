@@ -77,7 +77,6 @@ import com.example.data.FixtureDataSource
 import com.example.data.RideAlertNotifier
 import com.example.features.account.AccountScreen
 import com.example.features.activity.ActivityScreen
-import com.example.features.auth.ClientFriendGateScreen
 import com.example.features.auth.GoogleSignInScreen
 import com.example.features.commerce.CommerceAdminScreen
 import com.example.features.driver.DriverAdminScreen
@@ -137,7 +136,7 @@ class MainActivity : ComponentActivity() {
 
   private fun extractDriverCode(intent: Intent?): String {
     val data = intent?.data ?: return ""
-    if (data.scheme == "ubertinho" && data.host == "driver") {
+    if ((data.scheme == "mytinhos" || data.scheme == "ubertinho") && data.host == "driver") {
       val pathCode = data.lastPathSegment?.trim().orEmpty()
       val queryCode = data.getQueryParameter("code")?.trim().orEmpty()
       return (queryCode.ifEmpty { pathCode }).uppercase()
@@ -260,15 +259,6 @@ fun UberRootApp(
   onSignOutClick: () -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-  if (uiState.userRole == UserRole.Client && uiState.requiresAcceptedFriendGate && !uiState.hasAcceptedFriend) {
-    ClientFriendGateScreen(
-      uiState = uiState,
-      viewModel = viewModel,
-      onSignOutClick = onSignOutClick,
-    )
-    return
-  }
 
   when (uiState.userRole) {
     UserRole.DriverAdmin -> {

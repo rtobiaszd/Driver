@@ -63,7 +63,7 @@ class LocalApkHttpServer(private val context: Context) {
 
   fun buildDownloadUrl(): String? {
     val ip = findLocalIpv4Address() ?: return null
-    return "http://$ip:$activePort/ubertinho.apk"
+    return "http://$ip:$activePort/mytinhos.apk"
   }
 
   fun buildLandingUrl(): String? {
@@ -79,7 +79,7 @@ class LocalApkHttpServer(private val context: Context) {
         val path = requestLine.split(" ").getOrNull(1).orEmpty()
         val out = sock.getOutputStream()
 
-        if (path.startsWith("/ubertinho.apk")) {
+        if (path.startsWith("/mytinhos.apk") || path.startsWith("/ubertinho.apk")) {
           val apkFile = File(context.applicationInfo.sourceDir)
           if (!apkFile.exists()) {
             val err = "APK nao encontrado".toByteArray()
@@ -92,7 +92,7 @@ class LocalApkHttpServer(private val context: Context) {
           val headers = buildString {
             append("HTTP/1.1 200 OK\r\n")
             append("Content-Type: application/vnd.android.package-archive\r\n")
-            append("Content-Disposition: attachment; filename=\"ubertinho-cliente.apk\"\r\n")
+            append("Content-Disposition: attachment; filename=\"mytinhos-cliente.apk\"\r\n")
             append("Content-Length: $length\r\n")
             append("Connection: close\r\n\r\n")
           }
@@ -114,7 +114,7 @@ class LocalApkHttpServer(private val context: Context) {
             <head>
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width,initial-scale=1" />
-              <title>Baixar Ubertinho</title>
+              <title>Baixar Mytinhos</title>
               <style>
                 body { font-family: sans-serif; margin: 0; padding: 28px; background: #fff; color: #000; text-align: center; }
                 .card { max-width: 380px; margin: 40px auto; padding: 24px; border-radius: 16px; background: #f3f3f3; }
@@ -123,9 +123,9 @@ class LocalApkHttpServer(private val context: Context) {
             </head>
             <body>
               <div class="card">
-                <h2>Ubertinho</h2>
+                <h2>Mytinhos</h2>
                 <p>Toque no botão abaixo para baixar e instalar o aplicativo.</p>
-                <a class="btn" href="/ubertinho.apk">Baixar Ubertinho (.apk)</a>
+                <a class="btn" href="/mytinhos.apk">Baixar Mytinhos (.apk)</a>
               </div>
             </body>
             </html>

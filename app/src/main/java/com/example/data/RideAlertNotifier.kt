@@ -103,7 +103,7 @@ object RideAlertNotifier {
     )
     return NotificationCompat.Builder(context, ONLINE_SERVICE_CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_car_notification)
-      .setContentTitle("Ubertinho Motorista · Online")
+      .setContentTitle("Mytinhos Motorista · Online")
       .setContentText("Aguardando novos chamados mesmo em segundo plano")
       .setOngoing(true)
       .setOnlyAlertOnce(true)

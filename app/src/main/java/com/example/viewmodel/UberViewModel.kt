@@ -16,6 +16,7 @@ import com.example.data.LocationService
 import com.example.data.RideAlertNotifier
 import com.example.data.Routes
 import com.example.firebase.FirestoreAppRelease
+import com.example.firebase.FirestoreAuthorizedCommerce
 import com.example.firebase.FirestoreAuthorizedDriver
 import com.example.firebase.FirestoreCommerce
 import com.example.firebase.FirestoreCommerceItem
@@ -113,6 +114,12 @@ data class UberUiState(
   val authorizedDriversList: List<FirestoreAuthorizedDriver> = emptyList(),
   val isSavingAuthorizedDriver: Boolean = false,
   val adminAuthNotice: String? = null,
+  val isAuthorizedCommerce: Boolean = false,
+  val authorizedCommerceRecord: FirestoreAuthorizedCommerce? = null,
+  val authorizedCommercesList: List<FirestoreAuthorizedCommerce> = emptyList(),
+  val isSavingAuthorizedCommerce: Boolean = false,
+  val adminCommerceAuthNotice: String? = null,
+  val commercePixRequestNotice: String? = null,
   val passengerFriendships: List<FirestoreFriendship> = emptyList(),
   val driverFriendships: List<FirestoreFriendship> = emptyList(),
   val validatedDriverForCode: FirestoreDriver? = null,
@@ -248,14 +255,18 @@ class UberViewModel @JvmOverloads constructor(
   private val savedLinkedDriverId = DriverPreferences.getLinkedDriverId(application)
 
   private val isPlanActive = isAdminUser || DriverPreferences.isDriverPlanActive(application)
+  private val isCommercePlanActive = isAdminUser || DriverPreferences.isCommercePlanActive(application)
 
   private val initialDriverAuthorized =
     if (repository != null) isPlanActive else (isPlanActive || initialPreLoginRole == "driver")
 
+  private val initialCommerceAuthorized =
+    if (repository != null) isCommercePlanActive else (isCommercePlanActive || initialPreLoginRole == "commerce")
+
   private val initialRole =
     when {
       (repository == null && initialPreLoginRole == "driver") || (isPlanActive && savedMode == "driver") -> UserRole.DriverAdmin
-      (repository == null && initialPreLoginRole == "commerce") || savedMode == "commerce" -> UserRole.CommerceAdmin
+      (repository == null && initialPreLoginRole == "commerce") || (isCommercePlanActive && savedMode == "commerce") -> UserRole.CommerceAdmin
       else -> UserRole.Client
     }
 
@@ -281,6 +292,7 @@ class UberViewModel @JvmOverloads constructor(
         currentUserEmail = normalizedEmail,
         isSuperAdmin = isAdminUser,
         isAuthorizedDriver = initialDriverAuthorized,
+        isAuthorizedCommerce = initialCommerceAuthorized,
         pendingDeepLinkCode = initialDeepLinkCode,
         drivers = if (repository == null && DriverPreferences.hasConfiguredDriver(application)) listOf(savedDriver) else emptyList(),
         driverWhatsAppNumber = savedPhone,
@@ -299,6 +311,8 @@ class UberViewModel @JvmOverloads constructor(
   private var userProfileJob: Job? = null
   private var authDriverJob: Job? = null
   private var adminDriversListJob: Job? = null
+  private var authCommerceJob: Job? = null
+  private var adminCommercesListJob: Job? = null
   private var myDriverJob: Job? = null
   private var linkedDriverJob: Job? = null
   private var passengerFriendshipsJob: Job? = null
@@ -353,11 +367,37 @@ class UberViewModel @JvmOverloads constructor(
       }
     }
 
+    authCommerceJob?.cancel()
+    authCommerceJob = viewModelScope.launch {
+      repo.observeAuthorizedCommerceByEmail(normalizedEmail).collect { authCom ->
+        val authorizedCom = isAdminUser || (authCom?.isActive == true)
+        _uiState.update { state ->
+          val nextRole = if (!authorizedCom && state.userRole == UserRole.CommerceAdmin) UserRole.Client else state.userRole
+          state.copy(
+            authorizedCommerceRecord = authCom,
+            isAuthorizedCommerce = authorizedCom,
+            userRole = nextRole,
+          )
+        }
+        if (!authorizedCom && DriverPreferences.getAppMode(getApplication()) == "commerce") {
+          DriverPreferences.saveAppMode(getApplication(), "passenger")
+        } else if (authorizedCom && savedMode == "commerce" && _uiState.value.userRole == UserRole.Client) {
+          _uiState.update { it.copy(userRole = UserRole.CommerceAdmin) }
+        }
+      }
+    }
+
     if (isAdminUser) {
       adminDriversListJob?.cancel()
       adminDriversListJob = viewModelScope.launch {
         repo.observeAllAuthorizedDrivers().collect { list ->
           _uiState.update { it.copy(authorizedDriversList = list) }
+        }
+      }
+      adminCommercesListJob?.cancel()
+      adminCommercesListJob = viewModelScope.launch {
+        repo.observeAllAuthorizedCommerces().collect { list ->
+          _uiState.update { it.copy(authorizedCommercesList = list) }
         }
       }
     }
@@ -368,11 +408,12 @@ class UberViewModel @JvmOverloads constructor(
         if (profile != null) {
           val resolvedName = profile.displayName.ifBlank { initialUserName.ifBlank { "Cliente" } }
           val canBeDriver = _uiState.value.isAuthorizedDriver
+          val canBeCommerce = _uiState.value.isAuthorizedCommerce
           _uiState.update { state ->
             val nextRole =
               when {
                 canBeDriver && (savedMode == "driver" || profile.role == "driver") -> UserRole.DriverAdmin
-                savedMode == "commerce" || profile.role == "commerce" -> UserRole.CommerceAdmin
+                canBeCommerce && (savedMode == "commerce" || profile.role == "commerce") -> UserRole.CommerceAdmin
                 else -> UserRole.Client
               }
             state.copy(
@@ -750,6 +791,67 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
+  fun authorizeCommerceByAdmin(email: String, phone: String) {
+    if (!_uiState.value.isSuperAdmin) {
+      _uiState.update { it.copy(adminCommerceAuthNotice = "Apenas o administrador principal pode autorizar lojistas.") }
+      return
+    }
+    val normalized = email.trim().lowercase()
+    val cleanPhone = phone.filter { it.isDigit() }
+    val repo = repository
+    if (repo == null) {
+      val fakeAuth = FirestoreAuthorizedCommerce(
+        id = normalized,
+        email = normalized,
+        phone = cleanPhone,
+        addedByEmail = UberFirestoreRepository.SUPER_ADMIN_EMAIL,
+        isActive = true,
+      )
+      _uiState.update { state ->
+        val updated = (listOf(fakeAuth) + state.authorizedCommercesList.filter { it.email != normalized })
+        state.copy(
+          authorizedCommercesList = updated,
+          adminCommerceAuthNotice = "✓ PIX confirmado! Lojista $normalized liberado por 30 dias com sucesso.",
+        )
+      }
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSavingAuthorizedCommerce = true, adminCommerceAuthNotice = null) }
+      repo.addAuthorizedCommerce(email, phone)
+        .onSuccess {
+          _uiState.update {
+            it.copy(
+              isSavingAuthorizedCommerce = false,
+              adminCommerceAuthNotice = "✓ PIX confirmado no banco! Lojista $normalized liberado por 30 dias.",
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSavingAuthorizedCommerce = false,
+              adminCommerceAuthNotice = err.localizedMessage ?: "Erro ao autorizar lojista.",
+            )
+          }
+        }
+    }
+  }
+
+  fun removeAuthorizedCommerceByAdmin(email: String) {
+    if (!_uiState.value.isSuperAdmin) return
+    val repo = repository ?: return
+    viewModelScope.launch {
+      repo.deactivateAuthorizedCommerce(email)
+        .onSuccess {
+          _uiState.update { it.copy(adminCommerceAuthNotice = "Acesso de lojista removido para $email.") }
+        }
+        .onFailure { err ->
+          _uiState.update { it.copy(adminCommerceAuthNotice = err.localizedMessage ?: "Erro ao remover autorização de lojista.") }
+        }
+    }
+  }
+
   // =====================================================================
   // App Auto-Updater (Firebase + Git Releases)
   // =====================================================================
@@ -812,7 +914,7 @@ class UberViewModel @JvmOverloads constructor(
     val currentRemoteCode = _uiState.value.appReleaseConfig?.versionCode ?: 0
     val nextCode = maxOf(BuildConfig.VERSION_CODE + 1, currentRemoteCode + 1)
     val nextName = "$nextCode.0"
-    val defaultNotes = if (customNotes.isNotBlank()) customNotes else "Nova versão do Ubertinho pronta para atualizar."
+    val defaultNotes = if (customNotes.isNotBlank()) customNotes else "Nova versão do Mytinhos pronta para atualizar."
 
     publishAppReleaseConfig(
       versionCode = nextCode,
@@ -829,7 +931,7 @@ class UberViewModel @JvmOverloads constructor(
     versionName: String = "$versionCode.0",
     apkUrl: String = AppUpdater.DEFAULT_APK_RAW_URL,
     gitRepo: String = AppUpdater.DEFAULT_GIT_REPO,
-    releaseNotes: String = "Nova versão do Ubertinho pronta para atualizar.",
+    releaseNotes: String = "Nova versão do Mytinhos pronta para atualizar.",
     autoUpdateEnabled: Boolean = false,
   ) {
     if (!_uiState.value.isSuperAdmin) return
@@ -837,7 +939,7 @@ class UberViewModel @JvmOverloads constructor(
     val nextName = versionName.ifBlank { "$nextCode.0" }
     val finalApkUrl = apkUrl.ifBlank { AppUpdater.DEFAULT_APK_RAW_URL }
     val finalRepo = gitRepo.ifBlank { AppUpdater.DEFAULT_GIT_REPO }
-    val finalNotes = releaseNotes.ifBlank { "Nova versão do Ubertinho pronta para atualizar." }
+    val finalNotes = releaseNotes.ifBlank { "Nova versão do Mytinhos pronta para atualizar." }
 
     val newRelease = FirestoreAppRelease(
       id = "latest",
@@ -1118,7 +1220,27 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
+  fun openCommerceEntry() {
+    if (!_uiState.value.isAuthorizedCommerce) {
+      _uiState.update { it.copy(activeModal = ActiveSheetModal.BecomeCommerceCheckout) }
+    } else if (_uiState.value.myCommerceProfile != null) {
+      chooseCommerceMode()
+    } else {
+      _uiState.update { it.copy(activeModal = ActiveSheetModal.BecomeCommerceSetup) }
+    }
+  }
+
   fun chooseCommerceMode() {
+    if (!_uiState.value.isAuthorizedCommerce) {
+      _uiState.update {
+        it.copy(
+          userRole = UserRole.Client,
+          commerceNotice = "Plano Lojista de R$ 50/mês via PIX necessário para acessar o painel da loja.",
+          activeModal = ActiveSheetModal.BecomeCommerceCheckout,
+        )
+      }
+      return
+    }
     DriverPreferences.saveAppMode(getApplication(), "commerce")
     _uiState.update {
       it.copy(
@@ -1180,10 +1302,19 @@ class UberViewModel @JvmOverloads constructor(
     etaMinutes: Int,
     isActive: Boolean,
   ) {
+    if (!_uiState.value.isAuthorizedCommerce) {
+      _uiState.update {
+        it.copy(
+          commerceNotice = "Plano Lojista de R$ 50/mês via PIX necessário para cadastrar loja.",
+          activeModal = ActiveSheetModal.BecomeCommerceCheckout,
+        )
+      }
+      return
+    }
     val cleanName = name.trim()
     val cleanPhone = phone.filter { it.isDigit() }
     if (cleanName.isBlank()) {
-      _uiState.update { it.copy(commerceNotice = "Informe o nome do comércio, lanchonete ou pousada.") }
+      _uiState.update { it.copy(commerceNotice = "Informe o nome do comércio, lanchonete, loja ou pousada.") }
       return
     }
     if (cleanPhone.length < 8) {
@@ -1217,7 +1348,7 @@ class UberViewModel @JvmOverloads constructor(
           commerces = listOf(commerce) + others,
           userRole = UserRole.CommerceAdmin,
           activeModal = ActiveSheetModal.None,
-          commerceNotice = "✓ Comércio $cleanName salvo em Matinhos!",
+          commerceNotice = "✓ Loja $cleanName salva no Mytinhos!",
         )
       }
       return
@@ -1233,7 +1364,7 @@ class UberViewModel @JvmOverloads constructor(
               myCommerceProfile = saved,
               userRole = UserRole.CommerceAdmin,
               activeModal = ActiveSheetModal.None,
-              commerceNotice = "✓ Conta comercial $cleanName publicada na Central de Matinhos!",
+              commerceNotice = "✓ Conta comercial $cleanName publicada no Mytinhos!",
             )
           }
           DriverPreferences.saveAppMode(getApplication(), "commerce")
@@ -1242,7 +1373,7 @@ class UberViewModel @JvmOverloads constructor(
           _uiState.update {
             it.copy(
               isSavingCommerce = false,
-              commerceNotice = err.localizedMessage ?: "Erro ao salvar comércio.",
+              commerceNotice = err.localizedMessage ?: "Erro ao salvar loja.",
             )
           }
         }
@@ -1255,14 +1386,23 @@ class UberViewModel @JvmOverloads constructor(
     priceBrl: Double,
     itemType: String,
   ) {
+    if (!_uiState.value.isAuthorizedCommerce) {
+      _uiState.update {
+        it.copy(
+          commerceNotice = "Plano Lojista de R$ 50/mês necessário para publicar itens.",
+          activeModal = ActiveSheetModal.BecomeCommerceCheckout,
+        )
+      }
+      return
+    }
     val cleanName = name.trim()
     if (cleanName.isBlank()) {
-      _uiState.update { it.copy(commerceNotice = "Informe o nome do produto, prato ou quarto.") }
+      _uiState.update { it.copy(commerceNotice = "Informe o nome do produto, prato, bebida ou quarto.") }
       return
     }
     val myCommerce = _uiState.value.myCommerceProfile
     val uid = userId ?: myCommerce?.commerceId ?: "local_commerce"
-    val storeName = myCommerce?.name ?: "Meu Comércio"
+    val storeName = myCommerce?.name ?: "Minha Loja"
     val item = FirestoreCommerceItem(
       id = "item_${System.currentTimeMillis()}",
       commerceId = uid,
@@ -1602,6 +1742,15 @@ class UberViewModel @JvmOverloads constructor(
       _uiState.update { it.copy(userRole = UserRole.Client) }
       return
     }
+    if (role == UserRole.CommerceAdmin && !_uiState.value.isAuthorizedCommerce) {
+      _uiState.update {
+        it.copy(
+          userRole = UserRole.Client,
+          activeModal = ActiveSheetModal.BecomeCommerceCheckout,
+        )
+      }
+      return
+    }
     val modeStr = when (role) {
       UserRole.DriverAdmin -> "driver"
       UserRole.CommerceAdmin -> "commerce"
@@ -1662,7 +1811,7 @@ class UberViewModel @JvmOverloads constructor(
         )
       }
     }
-    val notice = "✓ Solicitação enviada! O administrador irá conferir o PIX em r.tobias@hotmail.com.br no banco e liberar seus 30 dias de acesso no app."
+    val notice = "✓ Solicitação enviada! O administrador irá conferir o PIX em r.tobias@hotmail.com.br no banco e liberar seus 30 dias de motorista no Mytinhos."
     _uiState.update {
       it.copy(
         driverPixRequestNotice = notice,
@@ -1689,6 +1838,71 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
+  fun purchaseCommercePlan() {
+    val expiresAt = System.currentTimeMillis() + 30L * 24 * 3600 * 1000L
+    DriverPreferences.setCommercePlanExpiresAt(getApplication(), expiresAt)
+    val hasProfile = _uiState.value.myCommerceProfile != null
+    _uiState.update { state ->
+      state.copy(
+        isAuthorizedCommerce = true,
+        userRole = if (hasProfile) UserRole.CommerceAdmin else UserRole.Client,
+        activeModal = if (hasProfile) ActiveSheetModal.None else ActiveSheetModal.BecomeCommerceSetup,
+        commerceNotice = "✓ Plano Lojista (30 dias) liberado com sucesso!",
+      )
+    }
+    if (hasProfile) {
+      DriverPreferences.saveAppMode(getApplication(), "commerce")
+    }
+    val uid = userId
+    if (repository != null && uid != null && hasProfile) {
+      viewModelScope.launch {
+        try {
+          repository.saveUserProfile(
+            uid = uid,
+            displayName = _uiState.value.rider.name,
+            phone = _uiState.value.rider.phone,
+            role = "commerce",
+            linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
+          )
+        } catch (_: Exception) {}
+      }
+    }
+  }
+
+  fun requestCommerceActivationViaPix(phone: String = "") {
+    if (phone.isNotBlank()) {
+      val cleanPhone = phone.filter { it.isDigit() }
+      _uiState.update { state ->
+        state.copy(rider = state.rider.copy(phone = cleanPhone))
+      }
+    }
+    val notice = "✓ Solicitação enviada! O administrador irá conferir o PIX de R$ 50,00 em r.tobias@hotmail.com.br no banco e liberar seus 30 dias de Lojista no Mytinhos."
+    _uiState.update {
+      it.copy(
+        commercePixRequestNotice = notice,
+        commerceNotice = notice,
+      )
+    }
+    if (_uiState.value.isSuperAdmin || repository == null) {
+      purchaseCommercePlan()
+      return
+    }
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        try {
+          repository.saveUserProfile(
+            uid = uid,
+            displayName = _uiState.value.rider.name,
+            phone = phone.ifBlank { _uiState.value.rider.phone },
+            role = "commerce_pending_pix",
+            linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
+          )
+        } catch (_: Exception) {}
+      }
+    }
+  }
+
   fun updateRiderProfile(name: String, email: String, phone: String) {
     _uiState.update { state ->
       state.copy(
@@ -1702,7 +1916,11 @@ class UberViewModel @JvmOverloads constructor(
           uid = uid,
           displayName = name,
           phone = phone,
-          role = if (_uiState.value.userRole == UserRole.DriverAdmin) "driver" else "passenger",
+          role = when (_uiState.value.userRole) {
+            UserRole.DriverAdmin -> "driver"
+            UserRole.CommerceAdmin -> "commerce"
+            UserRole.Client -> "passenger"
+          },
           linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
         )
       }

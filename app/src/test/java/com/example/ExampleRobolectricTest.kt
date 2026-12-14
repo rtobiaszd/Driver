@@ -26,7 +26,7 @@ class ExampleRobolectricTest {
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("Ubertinho", appName)
+    assertEquals("Mytinhos", appName)
   }
 
   @Test
@@ -105,7 +105,8 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `qr code payload extractor parses ubertinho driver links`() {
+  fun `qr code payload extractor parses mytinhos and ubertinho driver links`() {
+    assertEquals("UB9X4K", com.example.components.extractCodeFromQrPayload("mytinhos://driver/ub9x4k"))
     assertEquals("UB9X4K", com.example.components.extractCodeFromQrPayload("ubertinho://driver/ub9x4k"))
     assertEquals("UB9X4K", com.example.components.extractCodeFromQrPayload("  ub9x4k  "))
   }
@@ -336,14 +337,34 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `commerce hub supports food, market, hotel accounts, catalog items, and reservations`() {
+  fun `commerce hub supports lojista R$50 PIX plan gating, food, drinks, stores, hotels, and reservations`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
     val merchantVm = UberViewModel(app, userId = "shop_caioba", userEmail = "pousada@matinhos.com")
+    val adminVm = UberViewModel(app, userEmail = "sb4fun88@gmail.com")
+
+    // Without authorization, opening commerce entry triggers R$ 50 PIX checkout
+    merchantVm.openCommerceEntry()
+    assertEquals(com.example.model.ActiveSheetModal.BecomeCommerceCheckout, merchantVm.uiState.value.activeModal)
+    merchantVm.requestCommerceActivationViaPix("41999990001")
+    assertTrue(merchantVm.uiState.value.commercePixRequestNotice?.contains("r.tobias@hotmail.com.br") == true)
+
+    // Non-admin cannot authorize commerces
+    merchantVm.authorizeCommerceByAdmin("outra@matinhos.com", "41999990002")
+    assertEquals("Apenas o administrador principal pode autorizar lojistas.", merchantVm.uiState.value.adminCommerceAuthNotice)
+
+    // Super admin verifies PIX and authorizes lojista for 30 days
+    adminVm.authorizeCommerceByAdmin("pousada@matinhos.com", "41999990001")
+    assertTrue(adminVm.uiState.value.authorizedCommercesList.any { it.email == "pousada@matinhos.com" })
+
+    // Merchant activates 30-day plan
+    merchantVm.purchaseCommercePlan()
+    assertTrue(merchantVm.uiState.value.isAuthorizedCommerce)
+    assertEquals(com.example.model.ActiveSheetModal.BecomeCommerceSetup, merchantVm.uiState.value.activeModal)
 
     merchantVm.saveCommerceProfile(
-      name = "Lanchonete & Pousada Sol",
-      category = "food",
-      description = "Lanches e porções na orla",
+      name = "Lanchonete & Bebidas Sol",
+      category = "drinks",
+      description = "Bebidas geladas e lanches na orla",
       neighborhood = "Caiobá",
       address = "Av. Atlântica, 800",
       phone = "41999990001",
@@ -354,9 +375,9 @@ class ExampleRobolectricTest {
     )
     assertEquals(UserRole.CommerceAdmin, merchantVm.uiState.value.userRole)
     assertNotNull(merchantVm.uiState.value.myCommerceProfile)
-    assertTrue(merchantVm.uiState.value.commerces.any { it.name == "Lanchonete & Pousada Sol" })
+    assertTrue(merchantVm.uiState.value.commerces.any { it.name == "Lanchonete & Bebidas Sol" })
 
-    merchantVm.addCommerceItem("X-Caiobá Especial", "Pão, hambúrguer, queijo e salada", 28.0, "menu")
+    merchantVm.addCommerceItem("Água de Coco 500ml", "Gelada na hora", 12.0, "drink")
     assertEquals(1, merchantVm.uiState.value.myCommerceItems.size)
     val itemId = merchantVm.uiState.value.myCommerceItems.first().id
 
@@ -366,7 +387,7 @@ class ExampleRobolectricTest {
     assertTrue(merchantVm.uiState.value.myCommerceItems.first().isAvailable)
 
     val store = merchantVm.uiState.value.myCommerceProfile!!
-    merchantVm.openCommerceDirectory(com.example.model.CommerceCategoryFilter.Food)
+    merchantVm.openCommerceDirectory(com.example.model.CommerceCategoryFilter.Drinks)
     assertEquals(UserRole.Client, merchantVm.uiState.value.userRole)
     assertEquals(MainTab.Services, merchantVm.uiState.value.activeTab)
     assertEquals(1, merchantVm.uiState.value.filteredCommerces.size)
@@ -374,13 +395,13 @@ class ExampleRobolectricTest {
     merchantVm.placeCommerceOrder(
       commerce = store,
       orderType = "delivery",
-      itemsSummary = "2x X-Caiobá Especial",
-      totalBrl = 61.0,
+      itemsSummary = "2x Água de Coco 500ml",
+      totalBrl = 29.0,
       deliveryAddress = "Rua da Matriz, 100",
-      needsDriverDelivery = true,
     )
     assertEquals(MainTab.Activity, merchantVm.uiState.value.activeTab)
     assertEquals(1, merchantVm.uiState.value.liveCustomerOrders.size)
+    assertFalse(merchantVm.uiState.value.liveCustomerOrders.first().needsDriverDelivery)
     val orderId = merchantVm.uiState.value.liveCustomerOrders.first().id
 
     merchantVm.updateCommerceOrderStatus(orderId, "confirmed")

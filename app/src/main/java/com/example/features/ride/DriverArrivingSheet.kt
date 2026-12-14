@@ -287,7 +287,7 @@ fun DriverArrivingSheet(
 
       IconButton(
         onClick = {
-          val text = "Olá ${driver.name}, estou aguardando minha corrida no Ubertinho (${uiState.userCurrentLocationName})!"
+          val text = "Olá ${driver.name}, estou aguardando minha corrida no Mytinhos (${uiState.userCurrentLocationName})!"
           val encodedText = URLEncoder.encode(text, "UTF-8")
           val phoneParam = uiState.driverWhatsAppNumber.filter { it.isDigit() }
           val url =

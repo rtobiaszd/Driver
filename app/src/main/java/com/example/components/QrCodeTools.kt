@@ -77,12 +77,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun extractCodeFromQrPayload(raw: String): String {
   val trimmed = raw.trim()
   if (trimmed.isEmpty()) return ""
-  val marker = "ubertinho://driver/"
-  val idx = trimmed.indexOf(marker, ignoreCase = true)
-  if (idx >= 0) {
-    val tail = trimmed.substring(idx + marker.length)
-    val cleanTail = tail.substringBefore("?").substringBefore("/").trim()
-    if (cleanTail.isNotEmpty()) return cleanTail.uppercase()
+  for (marker in listOf("mytinhos://driver/", "ubertinho://driver/")) {
+    val idx = trimmed.indexOf(marker, ignoreCase = true)
+    if (idx >= 0) {
+      val tail = trimmed.substring(idx + marker.length)
+      val cleanTail = tail.substringBefore("?").substringBefore("/").trim()
+      if (cleanTail.isNotEmpty()) return cleanTail.uppercase()
+    }
   }
   return trimmed.uppercase()
 }

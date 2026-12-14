@@ -1,15 +1,15 @@
 package com.example.theme
 
 object Brand {
-  const val APP_NAME = "Ubertinho"
-  const val WORDMARK = "Ubertinho"
+  const val APP_NAME = "Mytinhos"
+  const val WORDMARK = "Mytinhos"
   const val RIDER_CITY = "Matinhos"
   const val CURRENCY_PREFIX = "R$"
   const val DEFAULT_PAYMENT = "Pix / Dinheiro (Sem Taxas)"
 
   object Copy {
     const val TAB_HOME = "Início"
-    const val TAB_SERVICES = "Serviços"
+    const val TAB_SERVICES = "Lojas"
     const val TAB_ACTIVITY = "Atividade"
     const val TAB_ACCOUNT = "Conta"
 
@@ -17,7 +17,7 @@ object Brand {
     const val NOW = "Agora"
     const val SUGGESTIONS = "Piloto Matinhos"
     const val SEE_ALL = "Ver tudo"
-    const val UBER_ONE = "Ubertinho & Pertinho"
+    const val UBER_ONE = "Mytinhos & Pertinho"
     const val UBER_ONE_SUBTITLE = "De Caiobá ao Centro de Matinhos, tudo bem pertinho!"
     const val UBER_ONE_CTA = "Ativo"
 
@@ -36,7 +36,7 @@ object Brand {
 
     const val CANCEL_REQUEST = "Cancelar chamada"
 
-    const val TOP_RATED_DRIVER = "Motorista Ubertinho ★"
+    const val TOP_RATED_DRIVER = "Motorista Mytinhos ★"
     const val SEND_A_MESSAGE = "Mandar WhatsApp"
     const val START_TRIP_ACTION = "Iniciar corrida"
 
@@ -47,7 +47,7 @@ object Brand {
     const val SAVE = "Salvar"
     const val FINISH_TRIP = "Finalizar corrida"
 
-    const val RATE_YOUR_TRIP = "Avalie sua corrida com Ubertinho"
+    const val RATE_YOUR_TRIP = "Avalie sua corrida com Mytinhos"
     const val ADD_A_TIP = "Adicionar gorjeta"
     const val YOUR_TRIP_WAS_PREFIX = "Valor da corrida: "
     const val ENTER_CUSTOM_AMOUNT = "Outro valor"
@@ -56,7 +56,7 @@ object Brand {
     const val PAST = "Histórico"
     const val UPCOMING = "Agendadas"
     const val REBOOK = "Chamar de novo"
-    const val SERVICES_HEADER = "Ubertinho Matinhos: De Caiobá ao Centro, tudo pertinho!"
+    const val SERVICES_HEADER = "Mytinhos: corridas com amigos, comida, bebidas e lojas de Matinhos!"
     const val HELP = "Ajuda"
     const val WALLET = "Pagamento"
     const val ACTIVITY = "Atividade"

@@ -102,7 +102,7 @@ fun ActivityScreen(
                 text = when (order.orderType) {
                   "reservation" -> "Reserva · ${order.checkInDate} até ${order.checkOutDate} · ${order.guestsCount} hóspede(s)"
                   "pickup" -> "Retirada no local"
-                  else -> "Entrega · ${order.deliveryAddress}"
+                  else -> "Entrega por conta da loja · ${order.deliveryAddress}"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = UberColors.SecondaryText,
@@ -126,7 +126,7 @@ fun ActivityScreen(
             Text(formatBrl(order.totalBrl), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = UberColors.EcoGreen)
           }
 
-          if (order.status == "pending" || order.needsDriverDelivery || order.orderType == "reservation") {
+          if (order.status == "pending" || order.orderType == "reservation") {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
               if (order.status == "pending") {
@@ -137,7 +137,7 @@ fun ActivityScreen(
                   Text("Cancelar", color = UberColors.ErrorRed)
                 }
               }
-              if (order.needsDriverDelivery || order.orderType == "reservation") {
+              if (order.orderType == "reservation") {
                 OutlinedButton(
                   onClick = { viewModel.openWhereTo() },
                   modifier = Modifier.weight(1f).heightIn(min = 42.dp),

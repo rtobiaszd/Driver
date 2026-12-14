@@ -8,7 +8,7 @@
         "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
         "displayName": { "type": "string", "description": "Display name of the user." },
         "phone": { "type": "string", "description": "Contact phone number." },
-        "role": { "type": "string", "enum": ["driver", "passenger"], "description": "Active role chosen by the user." },
+        "role": { "type": "string", "enum": ["driver", "passenger", "commerce", "passenger_pending_pix", "commerce_pending_pix"], "description": "Active role chosen by the user." },
         "linkedDriverId": { "type": "string", "description": "Optional UID of the active accepted driver friend." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -23,6 +23,20 @@
         "email": { "type": "string", "description": "Lowercase Google email of the approved driver." },
         "phone": { "type": "string", "description": "Driver WhatsApp phone number registered by admin." },
         "addedByEmail": { "type": "string", "description": "Admin email who authorized this driver." },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "phone", "addedByEmail", "isActive", "createdAt", "updatedAt"]
+    },
+    "AuthorizedCommerce": {
+      "title": "AuthorizedCommerce",
+      "description": "Whitelist of emails and phone numbers authorized by sb4fun88@gmail.com to operate as stores/hotels (R$ 50/month PIX plan).",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase Google email of the approved merchant." },
+        "phone": { "type": "string", "description": "Merchant WhatsApp phone number registered by admin." },
+        "addedByEmail": { "type": "string", "description": "Admin email who authorized this commerce." },
         "isActive": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -141,7 +155,7 @@
         "commerceId": { "type": "string" },
         "ownerEmail": { "type": "string" },
         "name": { "type": "string" },
-        "category": { "type": "string", "enum": ["food", "market", "hotel", "service"] },
+        "category": { "type": "string", "enum": ["food", "drinks", "market", "hotel", "service"] },
         "description": { "type": "string" },
         "neighborhood": { "type": "string" },
         "address": { "type": "string" },
@@ -158,12 +172,12 @@
     },
     "CommerceItem": {
       "title": "CommerceItem",
-      "description": "Menu item, grocery product, or hotel/inn room offered by a Matinhos commerce.",
+      "description": "Menu item, drink, grocery product, store product, or hotel/inn room offered by a Matinhos commerce.",
       "type": "object",
       "properties": {
         "commerceId": { "type": "string" },
         "commerceName": { "type": "string" },
-        "itemType": { "type": "string", "enum": ["menu", "grocery", "room", "service"] },
+        "itemType": { "type": "string", "enum": ["menu", "drink", "grocery", "room", "service"] },
         "name": { "type": "string" },
         "description": { "type": "string" },
         "priceBrl": { "type": "number" },
@@ -175,7 +189,7 @@
     },
     "CommerceOrder": {
       "title": "CommerceOrder",
-      "description": "Customer food/grocery order or hotel/inn reservation placed to a Matinhos commerce.",
+      "description": "Customer food/drink/store order or hotel/inn reservation placed to a Matinhos commerce.",
       "type": "object",
       "properties": {
         "customerId": { "type": "string" },
@@ -183,7 +197,7 @@
         "customerPhone": { "type": "string" },
         "commerceId": { "type": "string" },
         "commerceName": { "type": "string" },
-        "commerceCategory": { "type": "string", "enum": ["food", "market", "hotel", "service"] },
+        "commerceCategory": { "type": "string", "enum": ["food", "drinks", "market", "hotel", "service"] },
         "orderType": { "type": "string", "enum": ["delivery", "pickup", "reservation"] },
         "itemsSummary": { "type": "string" },
         "totalBrl": { "type": "number" },
@@ -212,6 +226,10 @@
     "/authorized_drivers/{emailDoc}": {
       "schema": { "$ref": "#/entities/AuthorizedDriver" },
       "description": "Admin-managed whitelist of approved driver emails and phone numbers."
+    },
+    "/authorized_commerces/{emailDoc}": {
+      "schema": { "$ref": "#/entities/AuthorizedCommerce" },
+      "description": "Admin-managed whitelist of approved store/hotel emails and phone numbers."
     },
     "/drivers/{driverId}": {
       "schema": { "$ref": "#/entities/Driver" },

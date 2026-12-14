@@ -94,7 +94,7 @@ object OsmTileCache {
       conn.requestMethod = "GET"
       conn.connectTimeout = 6000
       conn.readTimeout = 6000
-      conn.setRequestProperty("User-Agent", "UbertinhoAndroid/1.0 (https://github.com/sb4fun88)")
+      conn.setRequestProperty("User-Agent", "MytinhosAndroid/1.0")
       conn.setRequestProperty("Accept", "image/png,image/*;q=0.8")
       if (conn.responseCode in 200..299) {
         conn.inputStream.use { it.readBytes() }

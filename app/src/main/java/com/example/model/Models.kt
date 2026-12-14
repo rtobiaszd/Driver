@@ -39,7 +39,9 @@ enum class CommerceTab {
 enum class CommerceCategoryFilter(val key: String, val label: String) {
   All("all", "Tudo"),
   Food("food", "Comida"),
+  Drinks("drinks", "Bebidas"),
   Market("market", "Mercearias"),
+  Stores("service", "Lojas"),
   Hotel("hotel", "Hotéis & Pousadas"),
 }
 
@@ -184,6 +186,7 @@ sealed interface ActiveSheetModal {
   data object ManageFriends : ActiveSheetModal
   data object BecomeDriverCheckout : ActiveSheetModal
   data class CommerceStoreDetail(val commerce: FirestoreCommerce) : ActiveSheetModal
+  data object BecomeCommerceCheckout : ActiveSheetModal
   data object BecomeCommerceSetup : ActiveSheetModal
 }
 

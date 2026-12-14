@@ -192,7 +192,7 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
             val lat = uiState.userCurrentCoordinate.lat
             val lon = uiState.userCurrentCoordinate.lon
             val message =
-              "🚗 *Novo Pedido Ubertinho*\n\n" +
+              "🚗 *Novo Pedido Mytinhos*\n\n" +
                 "👤 Passageiro: ${uiState.rider.name}\n" +
                 "💺 Lugar: ${uiState.seatOptionLabel}\n" +
                 "📍 Embarque: ${uiState.userCurrentLocationName}\n" +

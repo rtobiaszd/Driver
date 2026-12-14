@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.components.DriverAvatar
 import com.example.model.ActiveSheetModal
+import com.example.model.DriverTab
 import com.example.model.MainTab
 import com.example.theme.Brand
 import com.example.theme.UberColors
@@ -68,23 +70,34 @@ fun AccountScreen(
   onSignOutClick: () -> Unit = {},
 ) {
   val activeDriver = uiState.selectedProduct.driver
+  val hasFriend = uiState.hasAcceptedFriend || !uiState.requiresAcceptedFriendGate
   val rows = buildList {
-    add(AccountRowItem("Motorista Amigo Ativo", "${activeDriver.name} (${activeDriver.vehicleModel} · ${activeDriver.plate})", Icons.Filled.DirectionsCar))
-    add(AccountRowItem("Motoristas Amigos / QR Code", "Trocar motorista amigo ou escanear QR Code", Icons.Filled.Settings))
+    add(
+      AccountRowItem(
+        "Motorista Amigo Ativo",
+        if (hasFriend) "${activeDriver.name} (${activeDriver.vehicleModel} · ${activeDriver.plate})"
+        else "Nenhum motorista amigo aceito ainda",
+        Icons.Filled.DirectionsCar,
+      ),
+    )
+    add(AccountRowItem("Motoristas Amigos / QR Code", "Adicionar motorista amigo ou escanear QR Code", Icons.Filled.Settings))
     if (uiState.isAuthorizedDriver) {
       add(AccountRowItem("Painel do Motorista", "Abrir mapa do motorista, aprovar amigos e configurações", Icons.Filled.DirectionsCar))
     }
     add(
       AccountRowItem(
-        "Painel do Comércio / Hotel",
-        if (uiState.myCommerceProfile != null) {
-          "Gerenciar ${uiState.myCommerceProfile.name}, cardápio e pedidos"
+        "Painel da Loja / Hotel",
+        if (uiState.myCommerceProfile != null && uiState.isAuthorizedCommerce) {
+          "Gerenciar ${uiState.myCommerceProfile.name}, catálogo e pedidos"
         } else {
-          "Cadastre lanchonete, mercearia ou pousada em Matinhos"
+          "Plano R$ 50/mês · Lanchonete, bebidas, loja ou pousada"
         },
         Icons.Filled.Storefront,
       ),
     )
+    if (uiState.isSuperAdmin) {
+      add(AccountRowItem("Admin Geral (PIX & Versão)", "Liberar motoristas, lojistas e publicar atualização", Icons.Filled.AdminPanelSettings))
+    }
     add(AccountRowItem("Verificar Atualizações", "Versão v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", Icons.Filled.SystemUpdate))
     add(AccountRowItem("Sair da Conta Google", "Encerrar sessão atual no aparelho", Icons.Filled.Logout))
   }
@@ -139,8 +152,8 @@ fun AccountScreen(
           onClick = {
             viewModel.openModal(
               ActiveSheetModal.AccountRowDetail(
-                "Ajuda Ubertinho",
-                "Suporte direto com ${activeDriver.name} pelo WhatsApp (${uiState.driverWhatsAppNumber.ifBlank { "não informado" }}).",
+                "Ajuda Mytinhos",
+                "Suporte direto pelo WhatsApp (${uiState.driverWhatsAppNumber.ifBlank { "adicione um motorista amigo" }}).",
               ),
             )
           },
@@ -222,9 +235,10 @@ fun AccountScreen(
               when (row.title) {
                 "Motoristas Amigos / QR Code" -> viewModel.openModal(ActiveSheetModal.ManageFriends)
                 "Painel do Motorista" -> viewModel.chooseDriverMode()
-                "Painel do Comércio / Hotel" -> {
-                  if (uiState.myCommerceProfile != null) viewModel.chooseCommerceMode()
-                  else viewModel.openModal(ActiveSheetModal.BecomeCommerceSetup)
+                "Painel da Loja / Hotel" -> viewModel.openCommerceEntry()
+                "Admin Geral (PIX & Versão)" -> {
+                  viewModel.chooseDriverMode()
+                  viewModel.selectDriverTab(DriverTab.Settings)
                 }
                 "Verificar Atualizações" -> viewModel.checkForAppUpdate(manual = true)
                 "Sair da Conta Google" -> onSignOutClick()

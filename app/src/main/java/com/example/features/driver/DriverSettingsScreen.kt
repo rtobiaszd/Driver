@@ -347,6 +347,9 @@ fun DriverSettingsScreen(
             item {
               SuperAdminAuthorizeDriversCard(uiState = uiState, viewModel = viewModel)
             }
+            item {
+              SuperAdminAuthorizeCommercesCard(uiState = uiState, viewModel = viewModel)
+            }
           }
         }
       }

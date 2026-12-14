@@ -176,7 +176,7 @@ object AppUpdater {
     val effectiveName = firebaseRelease.versionName.takeIf { it.isNotBlank() } ?: "$effectiveCode.0"
     val cleanNotes = firebaseRelease.releaseNotes
       .takeIf { it.isNotBlank() && !it.contains("github", ignoreCase = true) }
-      ?: "Nova versão do Ubertinho pronta para instalar."
+      ?: "Nova versão do Mytinhos pronta para instalar."
 
     AvailableAppUpdate(
       versionCode = effectiveCode,
@@ -207,13 +207,13 @@ object AppUpdater {
         if (dm != null) {
           val safeVer = update.versionName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
           val request = DownloadManager.Request(Uri.parse(cleanUrl)).apply {
-            setTitle("Ubertinho v${update.versionName}")
+            setTitle("Mytinhos v${update.versionName}")
             setDescription("Baixando atualização do aplicativo")
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setMimeType("application/vnd.android.package-archive")
             setDestinationInExternalPublicDir(
               Environment.DIRECTORY_DOWNLOADS,
-              "ubertinho-v$safeVer.apk",
+              "mytinhos-v$safeVer.apk",
             )
           }
           dm.enqueue(request)

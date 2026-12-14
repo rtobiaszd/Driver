@@ -68,7 +68,7 @@ fun DriverQrCodeDialog(
   inviteCode: String,
   onDismiss: () -> Unit,
 ) {
-  val payload = if (inviteCode.isNotBlank()) "ubertinho://driver/$inviteCode" else ""
+  val payload = if (inviteCode.isNotBlank()) "mytinhos://driver/$inviteCode" else ""
   Dialog(onDismissRequest = onDismiss) {
     Surface(
       color = UberColors.White,
@@ -188,7 +188,7 @@ fun DriverApkDownloadQrDialog(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-          text = "O passageiro aponta a câmera do celular para baixar o Ubertinho.",
+          text = "O passageiro aponta a câmera do celular para baixar o Mytinhos.",
           style = MaterialTheme.typography.bodySmall,
           color = UberColors.SecondaryText,
           textAlign = TextAlign.Center,
@@ -656,7 +656,7 @@ fun SuperAdminAuthorizeDriversCard(
                 if (authDriver.phone.isNotBlank()) {
                   OutlinedButton(
                     onClick = {
-                      val text = "Olá! Seu PIX de R$ 50 para o plano de motorista Ubertinho foi conferido com sucesso e seus 30 dias de acesso foram liberados!"
+                      val text = "Olá! Seu PIX de R$ 50 para o plano de motorista Mytinhos foi conferido com sucesso e seus 30 dias de acesso foram liberados!"
                       val encoded = java.net.URLEncoder.encode(text, "UTF-8")
                       val url = "https://api.whatsapp.com/send?phone=${authDriver.phone}&text=$encoded"
                       try {
@@ -682,6 +682,172 @@ fun SuperAdminAuthorizeDriversCard(
                 Spacer(Modifier.width(6.dp))
                 IconButton(
                   onClick = { viewModel.removeAuthorizedDriverByAdmin(authDriver.email) },
+                  modifier = Modifier.size(36.dp),
+                ) {
+                  Icon(Icons.Filled.DeleteOutline, contentDescription = "Remover autorização", tint = UberColors.ErrorRed)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun SuperAdminAuthorizeCommercesCard(
+  uiState: UberUiState,
+  viewModel: UberViewModel,
+) {
+  if (!uiState.isSuperAdmin) return
+
+  val context = LocalContext.current
+  var commerceEmailInput by remember { mutableStateOf("") }
+  var commercePhoneInput by remember { mutableStateOf("") }
+
+  Surface(
+    color = UberColors.SelectedRow,
+    shape = RoundedCornerShape(16.dp),
+    modifier = Modifier.fillMaxWidth().testTag("super_admin_authorize_commerces_card"),
+  ) {
+    Column(modifier = Modifier.padding(16.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = UberColors.EcoGreen, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+          text = "Admin: Conferir PIX e Liberar Lojistas",
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          color = UberColors.Black,
+        )
+      }
+      Spacer(Modifier.height(6.dp))
+      Text(
+        text = "Chave PIX: r.tobias@hotmail.com.br (Raul Tobias)\nConfira o PIX de R$ 50,00 no banco e libere os 30 dias de painel para lanchonetes, bebidas, lojas, hotéis e pousadas.",
+        style = MaterialTheme.typography.bodySmall,
+        color = UberColors.SecondaryText,
+      )
+      Spacer(Modifier.height(12.dp))
+
+      OutlinedTextField(
+        value = commerceEmailInput,
+        onValueChange = { commerceEmailInput = it },
+        label = { Text("E-mail Google do lojista / hotel") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("admin_commerce_email_input"),
+      )
+      Spacer(Modifier.height(8.dp))
+      OutlinedTextField(
+        value = commercePhoneInput,
+        onValueChange = { commercePhoneInput = it },
+        label = { Text("Telefone / WhatsApp com DDD") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("admin_commerce_phone_input"),
+      )
+
+      if (uiState.adminCommerceAuthNotice != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+          text = uiState.adminCommerceAuthNotice,
+          style = MaterialTheme.typography.bodySmall,
+          color = if (uiState.adminCommerceAuthNotice.startsWith("✓")) UberColors.EcoGreen else UberColors.ErrorRed,
+        )
+      }
+
+      Spacer(Modifier.height(12.dp))
+      Button(
+        onClick = {
+          viewModel.authorizeCommerceByAdmin(commerceEmailInput, commercePhoneInput)
+          if (commerceEmailInput.contains("@") && commercePhoneInput.filter { it.isDigit() }.length >= 8) {
+            commerceEmailInput = ""
+            commercePhoneInput = ""
+          }
+        },
+        enabled = !uiState.isSavingAuthorizedCommerce,
+        colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_authorize_commerce_button"),
+      ) {
+        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+          if (uiState.isSavingAuthorizedCommerce) "Liberando..." else "Confirmar PIX R$ 50 e Liberar Lojista",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+        )
+      }
+
+      if (uiState.authorizedCommercesList.isNotEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        Text(
+          text = "Lojistas e Hotéis Liberados (${uiState.authorizedCommercesList.size})",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+          color = UberColors.Black,
+        )
+        Spacer(Modifier.height(6.dp))
+        uiState.authorizedCommercesList.forEach { authCommerce ->
+          Surface(
+            color = UberColors.White,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+          ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(authCommerce.email, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = UberColors.Black)
+                  Text("WhatsApp: ${authCommerce.phone}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+                }
+                Surface(
+                  color = UberColors.EcoGreen.copy(alpha = 0.12f),
+                  shape = RoundedCornerShape(8.dp),
+                ) {
+                  Text(
+                    text = "Ativo · 30 dias",
+                    color = UberColors.EcoGreen,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
+              }
+              Spacer(Modifier.height(8.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                if (authCommerce.phone.isNotBlank()) {
+                  OutlinedButton(
+                    onClick = {
+                      val text = "Olá! Seu PIX de R$ 50 para o plano de lojista Mytinhos foi conferido com sucesso e seus 30 dias de painel da loja foram liberados!"
+                      val encoded = java.net.URLEncoder.encode(text, "UTF-8")
+                      val url = "https://api.whatsapp.com/send?phone=${authCommerce.phone}&text=$encoded"
+                      try {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                      } catch (_: Exception) {}
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 36.dp),
+                  ) {
+                    Text("WhatsApp", style = MaterialTheme.typography.labelSmall, color = UberColors.Black)
+                  }
+                  Spacer(Modifier.width(6.dp))
+                }
+                OutlinedButton(
+                  onClick = { viewModel.authorizeCommerceByAdmin(authCommerce.email, authCommerce.phone) },
+                  shape = RoundedCornerShape(8.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                  modifier = Modifier.heightIn(min = 36.dp),
+                ) {
+                  Text("Renovar +30d", style = MaterialTheme.typography.labelSmall, color = UberColors.EcoGreen)
+                }
+                Spacer(Modifier.width(6.dp))
+                IconButton(
+                  onClick = { viewModel.removeAuthorizedCommerceByAdmin(authCommerce.email) },
                   modifier = Modifier.size(36.dp),
                 ) {
                   Icon(Icons.Filled.DeleteOutline, contentDescription = "Remover autorização", tint = UberColors.ErrorRed)

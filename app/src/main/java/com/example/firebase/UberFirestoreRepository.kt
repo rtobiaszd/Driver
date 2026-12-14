@@ -60,7 +60,7 @@ class UberFirestoreRepository(context: Context) {
     val profile = FirestoreUserProfile(
       id = uid,
       userId = uid,
-      displayName = displayName.ifBlank { "Usuário Ubertinho" }.take(100),
+      displayName = displayName.ifBlank { "Usuário Mytinhos" }.take(100),
       phone = phone.take(30),
       role = if (role in listOf("driver", "commerce")) role else "passenger",
       linkedDriverId = linkedDriverId.take(128),
@@ -165,6 +165,91 @@ class UberFirestoreRepository(context: Context) {
     throw e
   } catch (e: Exception) {
     FirestoreErrorHandler.handleFirestoreError(e, OperationType.DELETE, "authorized_drivers/$email", currentUid())
+    Result.failure(e)
+  }
+
+  // =====================================================================
+  // Super-Admin Commerce Authorization (/authorized_commerces/{emailLower})
+  // =====================================================================
+
+  fun observeAuthorizedCommerceByEmail(email: String): Flow<FirestoreAuthorizedCommerce?> = callbackFlow {
+    val normalized = email.trim().lowercase()
+    if (normalized.isBlank()) {
+      trySend(null)
+      awaitClose {}
+      return@callbackFlow
+    }
+    val ref = db.collection("authorized_commerces").document(normalized)
+    val reg = ref.addSnapshotListener { snap, error ->
+      if (error != null) {
+        FirestoreErrorHandler.handleFirestoreError(error, OperationType.GET, "authorized_commerces/$normalized", currentUid())
+        trySend(null)
+        return@addSnapshotListener
+      }
+      trySend(snap?.toObject(FirestoreAuthorizedCommerce::class.java))
+    }
+    awaitClose { reg.remove() }
+  }
+
+  fun observeAllAuthorizedCommerces(): Flow<List<FirestoreAuthorizedCommerce>> = callbackFlow {
+    val reg = db.collection("authorized_commerces").addSnapshotListener { snap, error ->
+      if (error != null) {
+        FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "authorized_commerces", currentUid())
+        return@addSnapshotListener
+      }
+      val list = snap?.documents
+        ?.mapNotNull { it.toObject(FirestoreAuthorizedCommerce::class.java) }
+        ?.sortedBy { it.email }
+        ?: emptyList()
+      trySend(list)
+    }
+    awaitClose { reg.remove() }
+  }
+
+  suspend fun addAuthorizedCommerce(email: String, phone: String): Result<Unit> = try {
+    val normalizedEmail = email.trim().lowercase()
+    val cleanPhone = phone.filter { it.isDigit() }.take(30)
+    require(normalizedEmail.contains("@") && normalizedEmail.contains(".")) {
+      "Informe um e-mail válido."
+    }
+    require(cleanPhone.length >= 8) {
+      "Informe um número de telefone/WhatsApp válido com DDD."
+    }
+    val docRef = db.collection("authorized_commerces").document(normalizedEmail)
+    val existing = docRef.get().await()
+    val entry = FirestoreAuthorizedCommerce(
+      id = normalizedEmail,
+      email = normalizedEmail,
+      phone = cleanPhone,
+      addedByEmail = SUPER_ADMIN_EMAIL,
+      isActive = true,
+    )
+    if (existing.exists()) {
+      val createdAt = existing.getTimestamp("createdAt")
+      if (createdAt != null) {
+        docRef.set(entry.toUpdateMap(createdAt)).await()
+      } else {
+        docRef.set(entry.toCreateMap()).await()
+      }
+    } else {
+      docRef.set(entry.toCreateMap()).await()
+    }
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "authorized_commerces", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun deactivateAuthorizedCommerce(email: String): Result<Unit> = try {
+    val normalizedEmail = email.trim().lowercase()
+    db.collection("authorized_commerces").document(normalizedEmail).delete().await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.DELETE, "authorized_commerces/$email", currentUid())
     Result.failure(e)
   }
 

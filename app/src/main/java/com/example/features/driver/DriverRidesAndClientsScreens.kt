@@ -418,7 +418,7 @@ fun DriverClientsScreen(
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
               Surface(color = UberColors.White, shape = RoundedCornerShape(14.dp)) {
                 QrCodeImage(
-                  content = "ubertinho://driver/$inviteCode",
+                  content = "mytinhos://driver/$inviteCode",
                   sizePx = 480,
                   modifier = Modifier.size(180.dp).padding(10.dp).testTag("driver_settings_qr_image"),
                 )

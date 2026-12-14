@@ -76,7 +76,7 @@ fun exportApkViaBluetooth(
     val appInfo = context.applicationInfo
     val originalApk = File(appInfo.sourceDir)
     val cacheDir = File(context.cacheDir, "shared_apk").apply { if (!exists()) mkdirs() }
-    val tempApk = File(cacheDir, "ubertinho-cliente.apk")
+    val tempApk = File(cacheDir, "mytinhos-cliente.apk")
     if (!tempApk.exists() || tempApk.length() != originalApk.length()) {
       originalApk.copyTo(tempApk, overwrite = true)
     }
@@ -88,14 +88,14 @@ fun exportApkViaBluetooth(
     val intent = Intent(Intent.ACTION_SEND).apply {
       type = "application/vnd.android.package-archive"
       putExtra(Intent.EXTRA_STREAM, apkUri)
-      putExtra(Intent.EXTRA_SUBJECT, "Ubertinho - App do Cliente ($driverName)")
+      putExtra(Intent.EXTRA_SUBJECT, "Mytinhos - App do Cliente ($driverName)")
       putExtra(
         Intent.EXTRA_TEXT,
-        "Instale o app Ubertinho, entre com Google, escolha \"Sou Cliente\" e digite o código $inviteCode para chamar corridas com $driverName ($vehicleLabel).$codeHint",
+        "Instale o app Mytinhos, entre com Google e digite o código $inviteCode para adicionar $driverName ($vehicleLabel) como amigo e pedir corridas.$codeHint",
       )
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "Enviar APK do Ubertinho para Cliente"))
+    context.startActivity(Intent.createChooser(intent, "Enviar APK do Mytinhos para Cliente"))
   } catch (e: Exception) {
     shareInviteViaWhatsApp(context, driverName, inviteCode, vehicleLabel)
   }
@@ -108,12 +108,12 @@ fun shareInviteViaWhatsApp(
   vehicleLabel: String,
 ) {
   val text =
-    "🚗 *Ubertinho — Motorista $driverName*\n\n" +
+    "🚗 *Mytinhos — Motorista $driverName*\n\n" +
       "Veículo: $vehicleLabel\n" +
-      "1️⃣ Instale o aplicativo Ubertinho enviado\n" +
-      "2️⃣ Toque em *Sou Cliente* e entre com sua conta Google\n" +
-      "3️⃣ Use meu Código Exclusivo: *$inviteCode*\n\n" +
-      "Link direto (se já instalado): ubertinho://driver/$inviteCode"
+      "1️⃣ Instale o aplicativo Mytinhos enviado\n" +
+      "2️⃣ Entre com sua conta Google como Cliente\n" +
+      "3️⃣ Adicione meu Código Exclusivo em Amigos: *$inviteCode*\n\n" +
+      "Link direto (se já instalado): mytinhos://driver/$inviteCode"
   try {
     val intent = Intent(
       Intent.ACTION_VIEW,

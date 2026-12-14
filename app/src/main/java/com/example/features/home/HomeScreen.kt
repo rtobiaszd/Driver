@@ -26,10 +26,12 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocalBar
 import androidx.compose.material.icons.filled.LocalGroceryStore
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.HorizontalDivider
@@ -82,6 +84,7 @@ fun HomeScreen(
       UberWordmark(onLongPressReset = { viewModel.resetToLaunch() })
       Spacer(Modifier.height(10.dp))
 
+      val hasFriend = uiState.hasAcceptedFriend || !uiState.requiresAcceptedFriendGate
       val activeRateStr = String.format(java.util.Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)
 
       // Active Driver Friend Banner
@@ -103,18 +106,22 @@ fun HomeScreen(
           Spacer(Modifier.width(10.dp))
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Motorista Amigo: ${activeDriver.name}",
+              text = if (hasFriend) "Motorista Amigo: ${activeDriver.name}" else "Adicionar Motorista Amigo",
               style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
               color = UberColors.Black,
             )
             Text(
-              text = "${activeDriver.vehicleModel} · ${activeDriver.plate} · R$ $activeRateStr/km",
+              text = if (hasFriend) {
+                "${activeDriver.vehicleModel} · ${activeDriver.plate} · R$ $activeRateStr/km"
+              } else {
+                "Toque para vincular QR Code ou código e pedir corridas"
+              },
               style = MaterialTheme.typography.bodySmall,
               color = UberColors.SecondaryText,
             )
           }
           Text(
-            text = "Amigos / QR",
+            text = if (hasFriend) "Amigos / QR" else "Adicionar",
             style = MaterialTheme.typography.labelMedium,
             color = UberColors.UberBlue,
           )
@@ -310,62 +317,69 @@ fun HomeScreen(
       Spacer(Modifier.height(18.dp))
 
       Text(
-        text = "Central Matinhos · Pertinho de Você",
+        text = "Mytinhos · Tudo em Matinhos",
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
         color = UberColors.Black,
       )
       Spacer(Modifier.height(10.dp))
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        val hubItems = listOf(
+      val hubRows = listOf(
+        listOf(
           Triple("Comida", Icons.Filled.Restaurant, "home_hub_food") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Food) },
+          Triple("Bebidas", Icons.Filled.LocalBar, "home_hub_drinks") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Drinks) },
+          Triple("Lojas", Icons.Filled.ShoppingBag, "home_hub_stores") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Stores) },
+        ),
+        listOf(
           Triple("Mercearias", Icons.Filled.LocalGroceryStore, "home_hub_market") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Market) },
-          Triple("Pousadas", Icons.Filled.Hotel, "home_hub_hotel") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Hotel) },
-          Triple("Comércio", Icons.Filled.Storefront, "home_hub_partner") to {
-            if (uiState.myCommerceProfile != null) viewModel.chooseCommerceMode()
-            else viewModel.openModal(ActiveSheetModal.BecomeCommerceSetup)
-          },
-        )
-        hubItems.forEach { (meta, onTap) ->
-          val (title, icon, tag) = meta
-          Column(
-            modifier =
-              Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable {
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  onTap()
-                }
-                .testTag(tag),
-            horizontalAlignment = Alignment.CenterHorizontally,
+          Triple("Hotéis", Icons.Filled.Hotel, "home_hub_hotel") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Hotel) },
+          Triple("Sou Lojista", Icons.Filled.Storefront, "home_hub_partner") to { viewModel.openCommerceEntry() },
+        ),
+      )
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        hubRows.forEach { rowItems ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Box(
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .height(60.dp)
-                  .clip(RoundedCornerShape(14.dp))
-                  .background(UberColors.SelectedRow),
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = UberColors.Black,
-                modifier = Modifier.size(26.dp),
-              )
+            rowItems.forEach { (meta, onTap) ->
+              val (title, icon, tag) = meta
+              Column(
+                modifier =
+                  Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      onTap()
+                    }
+                    .testTag(tag),
+                horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
+                Box(
+                  modifier =
+                    Modifier
+                      .fillMaxWidth()
+                      .height(58.dp)
+                      .clip(RoundedCornerShape(14.dp))
+                      .background(UberColors.SelectedRow),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = UberColors.Black,
+                    modifier = Modifier.size(26.dp),
+                  )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                  text = title,
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp),
+                  color = UberColors.Black,
+                  textAlign = TextAlign.Center,
+                  maxLines = 1,
+                )
+              }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-              text = title,
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp),
-              color = UberColors.Black,
-              textAlign = TextAlign.Center,
-              maxLines = 1,
-            )
           }
         }
       }
@@ -425,6 +439,7 @@ fun HomeScreen(
     }
 
     item {
+      val hasFriend = uiState.hasAcceptedFriend || !uiState.requiresAcceptedFriendGate
       Spacer(Modifier.height(20.dp))
       Surface(
         color = UberColors.Black,
@@ -435,7 +450,7 @@ fun HomeScreen(
             .clip(RoundedCornerShape(18.dp))
             .clickable {
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              viewModel.openWhereTo()
+              if (hasFriend) viewModel.openWhereTo() else viewModel.openModal(ActiveSheetModal.ManageFriends)
             }
             .testTag("home_uber_one_card"),
       ) {
@@ -453,14 +468,18 @@ fun HomeScreen(
               )
               Spacer(Modifier.width(6.dp))
               Text(
-                text = "Corrida Direta com ${activeDriver.name}",
+                text = if (hasFriend) "Corrida Direta com ${activeDriver.name}" else "Adicione 1 Motorista Amigo",
                 style = MaterialTheme.typography.titleLarge,
                 color = UberColors.White,
               )
             }
             Spacer(Modifier.height(6.dp))
             Text(
-              text = "${activeDriver.vehicleModel} · Placa ${activeDriver.plate} · R$ ${String.format(java.util.Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)}/km",
+              text = if (hasFriend) {
+                "${activeDriver.vehicleModel} · Placa ${activeDriver.plate} · R$ ${String.format(java.util.Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)}/km"
+              } else {
+                "Vincule um motorista pelo QR Code ou código para liberar corridas."
+              },
               style = MaterialTheme.typography.bodyMedium,
               color = UberColors.White.copy(alpha = 0.82f),
             )

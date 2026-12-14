@@ -371,7 +371,7 @@ object LocationService {
       conn.requestMethod = "GET"
       conn.connectTimeout = 5000
       conn.readTimeout = 5000
-      conn.setRequestProperty("User-Agent", "UbertinhoAndroid/1.0")
+      conn.setRequestProperty("User-Agent", "MytinhosAndroid/1.0")
       conn.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9")
       if (conn.responseCode in 200..299) {
         conn.inputStream.bufferedReader().use { it.readText() }

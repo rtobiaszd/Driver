@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Hotel
+import androidx.compose.material.icons.filled.LocalBar
 import androidx.compose.material.icons.filled.LocalGroceryStore
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
@@ -72,13 +73,13 @@ fun ServicesScreen(
   ) {
     item {
       Text(
-        text = "Central Matinhos",
+        text = "Mytinhos · Matinhos",
         style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, letterSpacing = (-0.8).sp),
         color = UberColors.Black,
       )
       Spacer(Modifier.height(4.dp))
       Text(
-        text = "Corridas, comida, mercearias e pousadas pertinho de você.",
+        text = "Corridas com amigos, comida, bebidas, lojas e pousadas.",
         style = MaterialTheme.typography.bodyMedium,
         color = UberColors.SecondaryText,
       )
@@ -137,16 +138,16 @@ fun ServicesScreen(
               .clip(RoundedCornerShape(14.dp))
               .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                viewModel.openModal(ActiveSheetModal.BecomeCommerceSetup)
+                viewModel.openCommerceEntry()
               }
               .testTag("service_tile_svc_become_commerce"),
         ) {
           Column(modifier = Modifier.padding(12.dp)) {
-            Icon(Icons.Filled.Storefront, contentDescription = "Sou Comércio", tint = UberColors.White, modifier = Modifier.size(26.dp))
+            Icon(Icons.Filled.Storefront, contentDescription = "Sou Lojista", tint = UberColors.White, modifier = Modifier.size(26.dp))
             Spacer(Modifier.height(8.dp))
-            Text("Comércio", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = UberColors.White)
+            Text("Lojista", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = UberColors.White)
             Text(
-              text = if (uiState.myCommerceProfile != null) "Meu painel" else "Cadastrar loja",
+              text = if (uiState.myCommerceProfile != null && uiState.isAuthorizedCommerce) "Meu painel" else "Plano R$ 50/mês",
               style = MaterialTheme.typography.bodySmall,
               color = UberColors.White.copy(alpha = 0.78f),
               maxLines = 1,
@@ -161,7 +162,7 @@ fun ServicesScreen(
         value = uiState.commerceSearchQuery,
         onValueChange = { viewModel.setCommerceSearchQuery(it) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        placeholder = { Text("Buscar restaurante, mercearia ou pousada...") },
+        placeholder = { Text("Buscar comida, bebida, loja, mercearia ou pousada...") },
         singleLine = true,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().testTag("commerce_search_input"),
@@ -211,18 +212,18 @@ fun ServicesScreen(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-              text = "Tem lanchonete, restaurante, mercearia, hotel ou pousada em Matinhos? Cadastre agora gratuitamente no piloto.",
+              text = "Tem lanchonete, bebidas, loja, mercearia ou hotel em Matinhos? Assine o plano Lojista (R$ 50/mês) e receba pedidos direto.",
               style = MaterialTheme.typography.bodySmall,
               color = UberColors.SecondaryText,
             )
             Spacer(Modifier.height(12.dp))
             Button(
-              onClick = { viewModel.openModal(ActiveSheetModal.BecomeCommerceSetup) },
+              onClick = { viewModel.openCommerceEntry() },
               colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.testTag("commerce_empty_register_button"),
             ) {
-              Text("Cadastrar meu Comércio / Hotel")
+              Text("Cadastrar Minha Loja / Hotel")
             }
           }
         }
@@ -253,6 +254,7 @@ fun ServicesScreen(
               Icon(
                 imageVector = when (store.category) {
                   "food" -> Icons.Filled.Restaurant
+                  "drinks" -> Icons.Filled.LocalBar
                   "market" -> Icons.Filled.LocalGroceryStore
                   "hotel" -> Icons.Filled.Hotel
                   else -> Icons.Filled.Storefront
@@ -312,7 +314,7 @@ fun ServicesScreen(
                 } else {
                   Text("${store.etaMinutes} min", style = MaterialTheme.typography.labelSmall, color = UberColors.SecondaryText)
                   Text(
-                    text = if (store.deliveryFeeBrl <= 0.0) "Entrega grátis" else "Entrega ${formatBrl(store.deliveryFeeBrl)}",
+                    text = if (store.deliveryFeeBrl <= 0.0) "Entrega loja grátis" else "Entrega loja ${formatBrl(store.deliveryFeeBrl)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = UberColors.EcoGreen,
                   )

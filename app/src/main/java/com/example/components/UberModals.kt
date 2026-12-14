@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.features.auth.ManageDriverFriendsSheet
+import com.example.features.commerce.BecomeCommerceCheckoutSheet
 import com.example.features.commerce.BecomeCommerceSetupSheet
 import com.example.features.commerce.CommerceStoreDetailSheet
 import com.example.model.ActiveSheetModal
@@ -105,6 +106,7 @@ fun UberModalHost(
         ActiveSheetModal.AddRide -> AddRideSheet(viewModel)
         ActiveSheetModal.ManageFriends -> ManageDriverFriendsSheet(uiState, viewModel)
         ActiveSheetModal.BecomeDriverCheckout -> BecomeDriverCheckoutSheet(uiState, viewModel)
+        ActiveSheetModal.BecomeCommerceCheckout -> BecomeCommerceCheckoutSheet(uiState, viewModel)
         is ActiveSheetModal.CommerceStoreDetail -> CommerceStoreDetailSheet(modal.commerce, uiState, viewModel)
         ActiveSheetModal.BecomeCommerceSetup -> BecomeCommerceSetupSheet(uiState, viewModel)
         ActiveSheetModal.None -> Unit
@@ -752,7 +754,7 @@ private fun BecomeDriverCheckoutSheet(
       onClick = {
         val userEmail = uiState.rider.email.ifBlank { uiState.currentUserEmail }
         val userName = uiState.rider.name.ifBlank { "Passageiro" }
-        val msg = "Olá Raul! Realizei o PIX de R$ 50,00 para ativar o plano de motorista Ubertinho (30 dias).\n\n• Minha Conta/E-mail: $userEmail\n• Nome: $userName\n• WhatsApp: $userPhoneInput\n\nSegue em anexo o comprovante para conferência no banco e liberação!"
+        val msg = "Olá Raul! Realizei o PIX de R$ 50,00 para ativar o plano de motorista Mytinhos (30 dias).\n\n• Minha Conta/E-mail: $userEmail\n• Nome: $userName\n• WhatsApp: $userPhoneInput\n\nSegue em anexo o comprovante para conferência no banco e liberação!"
         val encoded = java.net.URLEncoder.encode(msg, "UTF-8")
         val url = "https://api.whatsapp.com/send?text=$encoded"
         try {

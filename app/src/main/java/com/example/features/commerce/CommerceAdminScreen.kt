@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -128,11 +127,13 @@ private fun CommerceOrdersTab(
   ) {
     item {
       Text(
-        text = store?.name ?: "Painel do Comércio",
+        text = store?.name ?: "Painel da Loja / Hotel",
         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
       )
       Text(
-        text = store?.let { "${commerceCategoryLabel(it.category)} · ${it.neighborhood}" } ?: "Configure seu perfil na aba Minha Loja",
+        text = store?.let {
+          "${commerceCategoryLabel(it.category)} · ${it.neighborhood}"
+        } ?: "Configure seu perfil na aba Minha Loja",
         style = MaterialTheme.typography.bodyMedium,
         color = UberColors.SecondaryText,
       )
@@ -171,17 +172,27 @@ private fun CommerceOrdersTab(
         Spacer(Modifier.height(10.dp))
       }
 
-      OutlinedButton(
-        onClick = {
-          viewModel.setUserRole(UserRole.Client)
-          viewModel.openWhereTo()
-        },
+      Surface(
+        color = UberColors.UberBlue.copy(alpha = 0.08f),
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("commerce_call_driver_shortcut"),
+        modifier = Modifier.fillMaxWidth().testTag("commerce_self_fulfillment_note"),
       ) {
-        Icon(Icons.Filled.DirectionsCar, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Chamar Motorista Ubertinho para Entrega", color = UberColors.Black)
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(Icons.Filled.Storefront, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(8.dp))
+          Text(
+            text = if (store?.category == "hotel") {
+              "Reservas e atendimento de hóspedes são gerenciados diretamente pelo hotel/pousada."
+            } else {
+              "Pedidos e entregas são gerenciados e entregues por conta da sua loja."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.Black,
+          )
+        }
       }
     }
 
@@ -263,10 +274,6 @@ private fun CommerceOrderManagementCard(
       if (order.notes.isNotBlank()) {
         Text("Obs: ${order.notes}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
       }
-      if (order.needsDriverDelivery) {
-        Spacer(Modifier.height(4.dp))
-        Text("Cliente pediu apoio de motorista Ubertinho", style = MaterialTheme.typography.labelMedium, color = UberColors.UberBlue)
-      }
 
       Spacer(Modifier.height(8.dp))
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -332,6 +339,7 @@ private fun CommerceCatalogTab(
   val category = uiState.myCommerceProfile?.category ?: "food"
   val defaultType = when (category) {
     "hotel" -> "room"
+    "drinks" -> "drink"
     "market" -> "grocery"
     "service" -> "service"
     else -> "menu"
@@ -349,7 +357,9 @@ private fun CommerceCatalogTab(
       Text(
         text = when (category) {
           "hotel" -> "Quartos & Diárias"
+          "drinks" -> "Cardápio de Bebidas"
           "market" -> "Produtos da Mercearia"
+          "service" -> "Produtos da Loja"
           else -> "Cardápio & Itens"
         },
         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
@@ -463,7 +473,7 @@ private fun CommerceProfileTab(
       Spacer(Modifier.height(6.dp))
 
       Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("food" to "Comida", "market" to "Mercearia", "hotel" to "Hotel / Pousada", "service" to "Serviço").forEach { (key, label) ->
+        listOf("food" to "Comida", "drinks" to "Bebidas", "market" to "Mercearia", "service" to "Loja", "hotel" to "Hotel / Pousada").forEach { (key, label) ->
           val selected = category == key
           Surface(
             color = if (selected) UberColors.Black else UberColors.SelectedRow,
