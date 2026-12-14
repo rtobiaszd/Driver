@@ -87,16 +87,29 @@ fun AccountScreen(
     add(
       AccountRowItem(
         "Painel da Loja / Hotel",
-        if (uiState.myCommerceProfile != null && uiState.isAuthorizedCommerce) {
-          "Gerenciar ${uiState.myCommerceProfile.name}, catálogo e pedidos"
-        } else {
-          "Plano R$ 50/mês · Lanchonete, bebidas, loja ou pousada"
+        when {
+          uiState.myCommerceProfile != null && uiState.isAuthorizedCommerce ->
+            "Gerenciar ${uiState.myCommerceProfile.name}, catálogo e pedidos"
+          uiState.isAuthorizedCommerce ->
+            "Plano liberado! Toque para cadastrar sua loja p/ clientes"
+          uiState.myPendingCommercePix ->
+            "Solicitação PIX R$ 50 enviada · Aguardando conferência do Admin"
+          else ->
+            "Plano R$ 50/mês · Lanchonete, bebidas, loja ou pousada"
         },
         Icons.Filled.Storefront,
       ),
     )
     if (uiState.isSuperAdmin) {
-      add(AccountRowItem("Admin Geral (PIX & Versão)", "Liberar motoristas, lojistas e publicar atualização", Icons.Filled.AdminPanelSettings))
+      val pendingPixCount = uiState.pendingAdminPixRequests.size
+      add(
+        AccountRowItem(
+          "Admin Geral (PIX & Versão)",
+          if (pendingPixCount > 0) "$pendingPixCount solicitação(ões) PIX pendente(s) · Liberar lojas e versão"
+          else "Liberar motoristas, lojistas, ver lojas e publicar atualização",
+          Icons.Filled.AdminPanelSettings,
+        ),
+      )
     }
     add(AccountRowItem("Verificar Atualizações", "Versão v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", Icons.Filled.SystemUpdate))
     add(AccountRowItem("Sair da Conta Google", "Encerrar sessão atual no aparelho", Icons.Filled.Logout))
@@ -236,10 +249,7 @@ fun AccountScreen(
                 "Motoristas Amigos / QR Code" -> viewModel.openModal(ActiveSheetModal.ManageFriends)
                 "Painel do Motorista" -> viewModel.chooseDriverMode()
                 "Painel da Loja / Hotel" -> viewModel.openCommerceEntry()
-                "Admin Geral (PIX & Versão)" -> {
-                  viewModel.chooseDriverMode()
-                  viewModel.selectDriverTab(DriverTab.Settings)
-                }
+                "Admin Geral (PIX & Versão)" -> viewModel.chooseSuperAdminMode()
                 "Verificar Atualizações" -> viewModel.checkForAppUpdate(manual = true)
                 "Sair da Conta Google" -> onSignOutClick()
                 else -> viewModel.openModal(ActiveSheetModal.AccountRowDetail(row.title, row.detail))

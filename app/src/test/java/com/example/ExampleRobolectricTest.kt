@@ -356,10 +356,12 @@ class ExampleRobolectricTest {
     adminVm.authorizeCommerceByAdmin("pousada@matinhos.com", "41999990001")
     assertTrue(adminVm.uiState.value.authorizedCommercesList.any { it.email == "pousada@matinhos.com" })
 
-    // Merchant activates 30-day plan
+    // Merchant activates 30-day plan and lands directly in Store Admin Profile setup
     merchantVm.purchaseCommercePlan()
     assertTrue(merchantVm.uiState.value.isAuthorizedCommerce)
-    assertEquals(com.example.model.ActiveSheetModal.BecomeCommerceSetup, merchantVm.uiState.value.activeModal)
+    assertEquals(UserRole.CommerceAdmin, merchantVm.uiState.value.userRole)
+    assertEquals(com.example.model.CommerceTab.Profile, merchantVm.uiState.value.commerceTab)
+    assertEquals(com.example.model.ActiveSheetModal.None, merchantVm.uiState.value.activeModal)
 
     merchantVm.saveCommerceProfile(
       name = "Lanchonete & Bebidas Sol",
@@ -420,6 +422,55 @@ class ExampleRobolectricTest {
     )
     assertEquals(2, merchantVm.uiState.value.liveCustomerOrders.size)
     assertEquals("reservation", merchantVm.uiState.value.liveCustomerOrders.first().orderType)
+  }
+
+  @Test
+  fun `super admin role switching, immediate store publishing, and PIX request tracking work cleanly`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val adminVm = UberViewModel(app, userEmail = "sb4fun88@gmail.com")
+    val clientVm = UberViewModel(app, userId = "client_pix_1", userEmail = "padaria@matinhos.com")
+
+    // Client requests commerce PIX with optional store name
+    clientVm.requestCommerceActivationViaPix(
+      phone = "41999887766",
+      storeName = "Padaria Caiobá",
+      storeCategory = "food",
+    )
+    assertTrue(clientVm.uiState.value.myPendingCommercePix)
+
+    // Super admin switches between SuperAdmin, CommerceAdmin, DriverAdmin, and Client cleanly
+    adminVm.chooseSuperAdminMode()
+    assertEquals(UserRole.SuperAdmin, adminVm.uiState.value.userRole)
+
+    adminVm.selectAdminTab(com.example.model.AdminTab.Commerces)
+    assertEquals(com.example.model.AdminTab.Commerces, adminVm.uiState.value.adminTab)
+
+    // Authorize merchant WITH store name immediately publishes to client directory
+    adminVm.authorizeCommerceByAdmin(
+      email = "pousada@matinhos.com",
+      phone = "41988889999",
+      storeName = "Pousada Brisa do Mar",
+      storeCategory = "hotel",
+      storeNeighborhood = "Caiobá",
+    )
+    assertTrue(adminVm.uiState.value.authorizedCommercesList.any { it.email == "pousada@matinhos.com" })
+    val published = adminVm.uiState.value.commerces.firstOrNull { it.name == "Pousada Brisa do Mar" }
+    assertNotNull(published)
+    assertTrue(published!!.isActive)
+
+    adminVm.toggleCommerceActiveByAdmin(published, false)
+    assertFalse(adminVm.uiState.value.commerces.first { it.id == published.id }.isActive)
+
+    adminVm.deleteCommerceByAdmin(published)
+    assertFalse(adminVm.uiState.value.commerces.any { it.id == published.id })
+
+    // Super admin can enter CommerceAdmin directly without being snapped back
+    adminVm.openCommerceEntry()
+    assertEquals(UserRole.CommerceAdmin, adminVm.uiState.value.userRole)
+    assertEquals(com.example.model.CommerceTab.Profile, adminVm.uiState.value.commerceTab)
+
+    adminVm.setUserRole(UserRole.Client)
+    assertEquals(UserRole.Client, adminVm.uiState.value.userRole)
   }
 
   @Test

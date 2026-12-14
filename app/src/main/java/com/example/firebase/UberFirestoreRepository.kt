@@ -62,7 +62,7 @@ class UberFirestoreRepository(context: Context) {
       userId = uid,
       displayName = displayName.ifBlank { "Usuário Mytinhos" }.take(100),
       phone = phone.take(30),
-      role = if (role in listOf("driver", "commerce")) role else "passenger",
+      role = if (role in listOf("driver", "commerce", "passenger_pending_pix", "commerce_pending_pix")) role else "passenger",
       linkedDriverId = linkedDriverId.take(128),
     )
     if (existing.exists()) {
@@ -817,6 +817,131 @@ class UberFirestoreRepository(context: Context) {
     throw e
   } catch (e: Exception) {
     FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "commerce_orders/$orderId", currentUid())
+    Result.failure(e)
+  }
+
+  fun commerceDocIdForEmail(email: String): String {
+    val clean = email.trim().lowercase()
+    val digest = MessageDigest.getInstance("SHA-256").digest(clean.toByteArray())
+    return "store_" + digest.take(8).joinToString("") { "%02x".format(it) }
+  }
+
+  suspend fun setCommerceActiveStatus(commerceId: String, isActive: Boolean): Result<Unit> = try {
+    db.collection("commerces").document(commerceId).update(
+      mapOf(
+        "isActive" to isActive,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      ),
+    ).await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "commerces/$commerceId", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun deleteCommerce(commerceId: String): Result<Unit> = try {
+    db.collection("commerces").document(commerceId).delete().await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.DELETE, "commerces/$commerceId", currentUid())
+    Result.failure(e)
+  }
+
+  fun observeAllDrivers(): Flow<List<FirestoreDriver>> = callbackFlow {
+    val reg = db.collection("drivers").addSnapshotListener { snap, error ->
+      if (error != null) {
+        FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "drivers", currentUid())
+        return@addSnapshotListener
+      }
+      val list = snap?.documents
+        ?.mapNotNull { it.toObject(FirestoreDriver::class.java) }
+        ?.sortedBy { it.name }
+        ?: emptyList()
+      trySend(list)
+    }
+    awaitClose { reg.remove() }
+  }
+
+  // =====================================================================
+  // R$ 50/Month PIX Requests (/pix_requests/{type}_{uid})
+  // =====================================================================
+
+  suspend fun submitPixRequest(req: FirestorePixRequest): Result<FirestorePixRequest> = try {
+    val uid = req.userId.ifBlank { currentUid() ?: "" }
+    require(uid.isNotBlank()) { "Usuário não autenticado." }
+    val safeType = if (req.requestType == "commerce") "commerce" else "driver"
+    val docId = "${safeType}_$uid"
+    val docRef = db.collection("pix_requests").document(docId)
+    val existing = docRef.get().await()
+    val payload = req.copy(id = docId, userId = uid, requestType = safeType, status = "pending")
+    if (existing.exists()) {
+      val createdAt = existing.getTimestamp("createdAt")
+      if (createdAt != null) {
+        docRef.set(payload.toUpdateMap(createdAt)).await()
+      } else {
+        docRef.set(payload.toCreateMap()).await()
+      }
+    } else {
+      docRef.set(payload.toCreateMap()).await()
+    }
+    Result.success(payload)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "pix_requests", currentUid())
+    Result.failure(e)
+  }
+
+  fun observePixRequestsForUser(uid: String): Flow<List<FirestorePixRequest>> = callbackFlow {
+    val reg = db.collection("pix_requests")
+      .whereEqualTo("userId", uid)
+      .addSnapshotListener { snap, error ->
+        if (error != null) {
+          FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "pix_requests", currentUid())
+          return@addSnapshotListener
+        }
+        val list = snap?.documents
+          ?.mapNotNull { it.toObject(FirestorePixRequest::class.java) }
+          ?.sortedByDescending { it.updatedAt?.seconds ?: 0L }
+          ?: emptyList()
+        trySend(list)
+      }
+    awaitClose { reg.remove() }
+  }
+
+  fun observeAllPixRequests(): Flow<List<FirestorePixRequest>> = callbackFlow {
+    val reg = db.collection("pix_requests")
+      .addSnapshotListener { snap, error ->
+        if (error != null) {
+          FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "pix_requests", currentUid())
+          return@addSnapshotListener
+        }
+        val list = snap?.documents
+          ?.mapNotNull { it.toObject(FirestorePixRequest::class.java) }
+          ?.sortedByDescending { it.updatedAt?.seconds ?: 0L }
+          ?: emptyList()
+        trySend(list)
+      }
+    awaitClose { reg.remove() }
+  }
+
+  suspend fun resolvePixRequest(reqId: String, status: String): Result<Unit> = try {
+    val cleanStatus = if (status in listOf("approved", "rejected", "pending")) status else "approved"
+    db.collection("pix_requests").document(reqId).update(
+      mapOf(
+        "status" to cleanStatus,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      ),
+    ).await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "pix_requests/$reqId", currentUid())
     Result.failure(e)
   }
 }

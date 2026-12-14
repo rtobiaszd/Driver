@@ -2,6 +2,7 @@ package com.example.features.commerce
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +82,14 @@ fun CommerceAdminScreen(
   contentPadding: PaddingValues,
   onSignOutClick: () -> Unit = {},
 ) {
+  BackHandler {
+    if (uiState.myCommerceProfile != null && uiState.commerceTab != CommerceTab.Orders) {
+      viewModel.selectCommerceTab(CommerceTab.Orders)
+    } else {
+      viewModel.setUserRole(UserRole.Client)
+    }
+  }
+
   Column(
     modifier =
       Modifier
@@ -89,6 +98,59 @@ fun CommerceAdminScreen(
         .statusBarsPadding()
         .padding(contentPadding),
   ) {
+    Surface(
+      color = UberColors.Black,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Filled.Storefront, contentDescription = null, tint = UberColors.EcoGreen, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = uiState.myCommerceProfile?.name ?: "Painel da Loja / Hotel",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = UberColors.White,
+            maxLines = 1,
+          )
+          Text(
+            text = if (uiState.myCommerceProfile != null) "Visível no app Mytinhos" else "Passo 1: cadastre sua loja",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (uiState.myCommerceProfile != null) UberColors.EcoGreen else UberColors.StarGold,
+          )
+        }
+        if (uiState.isSuperAdmin) {
+          Surface(
+            color = UberColors.White.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { viewModel.chooseSuperAdminMode() }.testTag("commerce_top_admin_button"),
+          ) {
+            Text(
+              text = "Adm Geral",
+              style = MaterialTheme.typography.labelSmall,
+              color = UberColors.StarGold,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+          }
+          Spacer(Modifier.width(6.dp))
+        }
+        Surface(
+          color = UberColors.White.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { viewModel.setUserRole(UserRole.Client) }.testTag("commerce_top_client_button"),
+        ) {
+          Text(
+            text = "Modo Cliente",
+            style = MaterialTheme.typography.labelSmall,
+            color = UberColors.White,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+          )
+        }
+      }
+    }
+
     if (uiState.commerceNotice != null) {
       Surface(
         color = UberColors.SelectedRow,
@@ -139,7 +201,37 @@ private fun CommerceOrdersTab(
       )
       Spacer(Modifier.height(10.dp))
 
-      if (store != null) {
+      if (store == null) {
+        Surface(
+          color = UberColors.EcoGreen.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().testTag("commerce_orders_setup_prompt"),
+        ) {
+          Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+              text = "Sua loja ainda não aparece para os clientes!",
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+              color = UberColors.Black,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+              text = "Cadastre nome, categoria e WhatsApp na aba Minha Loja para aparecer no catálogo de Matinhos.",
+              style = MaterialTheme.typography.bodySmall,
+              color = UberColors.SecondaryText,
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+              onClick = { viewModel.selectCommerceTab(CommerceTab.Profile) },
+              colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("commerce_orders_goto_profile_btn"),
+            ) {
+              Text("Cadastrar Minha Loja Agora")
+            }
+          }
+        }
+        Spacer(Modifier.height(10.dp))
+      } else {
         Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
           Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -418,6 +510,28 @@ private fun CommerceCatalogTab(
           }
         }
       }
+      if (uiState.myCommerceProfile == null) {
+        Surface(
+          color = UberColors.EcoGreen.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        ) {
+          Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+              text = "Antes de adicionar itens, salve os dados da sua loja!",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+              color = UberColors.Black,
+            )
+            Spacer(Modifier.height(6.dp))
+            Button(
+              onClick = { viewModel.selectCommerceTab(CommerceTab.Profile) },
+              colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text("Ir para Minha Loja") }
+          }
+        }
+      }
       Spacer(Modifier.height(8.dp))
     }
 
@@ -453,11 +567,12 @@ private fun CommerceProfileTab(
   onSignOutClick: () -> Unit,
 ) {
   val existing = uiState.myCommerceProfile
+  val prefillPhone = uiState.authorizedCommerceRecord?.phone?.ifBlank { uiState.rider.phone } ?: uiState.rider.phone
   var category by remember(existing) { mutableStateOf(existing?.category ?: "food") }
   var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
   var neighborhood by remember(existing) { mutableStateOf(existing?.neighborhood ?: "Caiobá") }
   var address by remember(existing) { mutableStateOf(existing?.address ?: "") }
-  var phone by remember(existing) { mutableStateOf(existing?.phone ?: uiState.rider.phone) }
+  var phone by remember(existing, prefillPhone) { mutableStateOf(existing?.phone ?: prefillPhone) }
   var pixKey by remember(existing) { mutableStateOf(existing?.pixKey ?: "") }
   var deliveryFeeStr by remember(existing) { mutableStateOf((existing?.deliveryFeeBrl ?: 5.0).toString()) }
   var etaStr by remember(existing) { mutableStateOf((existing?.etaMinutes ?: 30).toString()) }
@@ -469,7 +584,25 @@ private fun CommerceProfileTab(
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     item {
-      Text("Dados do Estabelecimento", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+      Text(
+        text = if (existing == null) "Publicar Loja no Mytinhos" else "Dados do Estabelecimento",
+        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+      )
+      if (existing == null) {
+        Spacer(Modifier.height(8.dp))
+        Surface(
+          color = UberColors.EcoGreen.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("commerce_profile_step1_banner"),
+        ) {
+          Text(
+            text = "Passo 1: Preencha o nome da sua loja e WhatsApp abaixo e toque em \"Salvar e Publicar Loja\" para aparecer na hora para os clientes!",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = UberColors.Black,
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
       Spacer(Modifier.height(6.dp))
 
       Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -521,11 +654,18 @@ private fun CommerceProfileTab(
             isActive = existing?.isActive ?: true,
           )
         },
-        colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+        enabled = !uiState.isSavingCommerce,
+        colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("commerce_profile_save_button"),
       ) {
-        Text("Salvar Alterações")
+        Text(
+          when {
+            uiState.isSavingCommerce -> "Salvando..."
+            existing == null -> "Salvar e Publicar Loja"
+            else -> "Salvar Alterações"
+          },
+        )
       }
 
       Spacer(Modifier.height(10.dp))

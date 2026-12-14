@@ -8,6 +8,14 @@ enum class UserRole {
   Client,
   DriverAdmin,
   CommerceAdmin,
+  SuperAdmin,
+}
+
+enum class AdminTab {
+  Overview,
+  Drivers,
+  Commerces,
+  Config,
 }
 
 enum class MainTab {

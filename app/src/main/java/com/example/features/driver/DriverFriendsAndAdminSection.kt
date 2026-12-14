@@ -2,6 +2,7 @@ package com.example.features.driver
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -699,12 +701,16 @@ fun SuperAdminAuthorizeDriversCard(
 fun SuperAdminAuthorizeCommercesCard(
   uiState: UberUiState,
   viewModel: UberViewModel,
+  onQuickPublishMerchant: ((String, String) -> Unit)? = null,
 ) {
   if (!uiState.isSuperAdmin) return
 
   val context = LocalContext.current
   var commerceEmailInput by remember { mutableStateOf("") }
   var commercePhoneInput by remember { mutableStateOf("") }
+  var commerceStoreNameInput by remember { mutableStateOf("") }
+  var commerceCategoryInput by remember { mutableStateOf("food") }
+  var commerceNeighborhoodInput by remember { mutableStateOf("Matinhos") }
 
   Surface(
     color = UberColors.SelectedRow,
@@ -723,7 +729,7 @@ fun SuperAdminAuthorizeCommercesCard(
       }
       Spacer(Modifier.height(6.dp))
       Text(
-        text = "Chave PIX: r.tobias@hotmail.com.br (Raul Tobias)\nConfira o PIX de R$ 50,00 no banco e libere os 30 dias de painel para lanchonetes, bebidas, lojas, hotéis e pousadas.",
+        text = "Chave PIX: r.tobias@hotmail.com.br (Raul Tobias)\nConfira o PIX de R$ 50,00 no banco e libere os 30 dias de painel. Informe o nome da loja abaixo se quiser que ela já apareça aos clientes na hora!",
         style = MaterialTheme.typography.bodySmall,
         color = UberColors.SecondaryText,
       )
@@ -744,6 +750,52 @@ fun SuperAdminAuthorizeCommercesCard(
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("admin_commerce_phone_input"),
       )
+      Spacer(Modifier.height(8.dp))
+      OutlinedTextField(
+        value = commerceStoreNameInput,
+        onValueChange = { commerceStoreNameInput = it },
+        label = { Text("Nome da loja / hotel (opcional p/ publicar já)") },
+        placeholder = { Text("Ex: Pizzaria do Porto / Hotel Caiobá") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("admin_commerce_store_name_input"),
+      )
+      if (commerceStoreNameInput.isNotBlank()) {
+        Spacer(Modifier.height(8.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          listOf(
+            "food" to "Comida",
+            "drinks" to "Bebidas",
+            "market" to "Mercearia",
+            "service" to "Loja",
+            "hotel" to "Hotel",
+          ).forEach { (key, label) ->
+            val selected = commerceCategoryInput == key
+            Surface(
+              color = if (selected) UberColors.Black else UberColors.White,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { commerceCategoryInput = key },
+            ) {
+              Text(
+                text = label,
+                color = if (selected) UberColors.White else UberColors.Black,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              )
+            }
+          }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+          value = commerceNeighborhoodInput,
+          onValueChange = { commerceNeighborhoodInput = it },
+          label = { Text("Bairro em Matinhos") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
 
       if (uiState.adminCommerceAuthNotice != null) {
         Spacer(Modifier.height(8.dp))
@@ -757,10 +809,17 @@ fun SuperAdminAuthorizeCommercesCard(
       Spacer(Modifier.height(12.dp))
       Button(
         onClick = {
-          viewModel.authorizeCommerceByAdmin(commerceEmailInput, commercePhoneInput)
+          viewModel.authorizeCommerceByAdmin(
+            email = commerceEmailInput,
+            phone = commercePhoneInput,
+            storeName = commerceStoreNameInput,
+            storeCategory = commerceCategoryInput,
+            storeNeighborhood = commerceNeighborhoodInput,
+          )
           if (commerceEmailInput.contains("@") && commercePhoneInput.filter { it.isDigit() }.length >= 8) {
             commerceEmailInput = ""
             commercePhoneInput = ""
+            commerceStoreNameInput = ""
           }
         },
         enabled = !uiState.isSavingAuthorizedCommerce,
@@ -772,7 +831,11 @@ fun SuperAdminAuthorizeCommercesCard(
         Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(
-          if (uiState.isSavingAuthorizedCommerce) "Liberando..." else "Confirmar PIX R$ 50 e Liberar Lojista",
+          text = when {
+            uiState.isSavingAuthorizedCommerce -> "Liberando..."
+            commerceStoreNameInput.isNotBlank() -> "Liberar Lojista e Publicar Loja"
+            else -> "Confirmar PIX R$ 50 e Liberar Lojista"
+          },
           style = MaterialTheme.typography.labelLarge,
           maxLines = 1,
         )
@@ -787,6 +850,9 @@ fun SuperAdminAuthorizeCommercesCard(
         )
         Spacer(Modifier.height(6.dp))
         uiState.authorizedCommercesList.forEach { authCommerce ->
+          val publishedStore = uiState.commerces.firstOrNull {
+            it.ownerEmail.equals(authCommerce.email, ignoreCase = true)
+          }
           Surface(
             color = UberColors.White,
             shape = RoundedCornerShape(12.dp),
@@ -800,6 +866,13 @@ fun SuperAdminAuthorizeCommercesCard(
                 Column(modifier = Modifier.weight(1f)) {
                   Text(authCommerce.email, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = UberColors.Black)
                   Text("WhatsApp: ${authCommerce.phone}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+                  Spacer(Modifier.height(2.dp))
+                  Text(
+                    text = if (publishedStore != null) "✓ Loja visível aos clientes: ${publishedStore.name}"
+                    else "⚠ Plano liberado, mas loja ainda não publicada p/ clientes",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = if (publishedStore != null) UberColors.EcoGreen else UberColors.ErrorRed,
+                  )
                 }
                 Surface(
                   color = UberColors.EcoGreen.copy(alpha = 0.12f),
@@ -815,10 +888,21 @@ fun SuperAdminAuthorizeCommercesCard(
               }
               Spacer(Modifier.height(8.dp))
               Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
+                if (publishedStore == null && onQuickPublishMerchant != null) {
+                  OutlinedButton(
+                    onClick = { onQuickPublishMerchant(authCommerce.email, authCommerce.phone) },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 36.dp),
+                  ) {
+                    Text("Publicar p/ Clientes", style = MaterialTheme.typography.labelSmall, color = UberColors.UberBlue)
+                  }
+                  Spacer(Modifier.width(6.dp))
+                }
                 if (authCommerce.phone.isNotBlank()) {
                   OutlinedButton(
                     onClick = {

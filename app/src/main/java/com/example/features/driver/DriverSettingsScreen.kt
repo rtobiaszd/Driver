@@ -345,6 +345,16 @@ fun DriverSettingsScreen(
         2 -> {
           if (uiState.isSuperAdmin) {
             item {
+              Button(
+                onClick = { viewModel.chooseSuperAdminMode() },
+                colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("driver_settings_open_super_admin"),
+              ) {
+                Text("Abrir Painel Adm Geral (PIX, Lojas & Resumo)")
+              }
+            }
+            item {
               SuperAdminAuthorizeDriversCard(uiState = uiState, viewModel = viewModel)
             }
             item {

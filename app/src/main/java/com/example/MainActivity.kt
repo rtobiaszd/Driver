@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
@@ -27,7 +29,9 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
@@ -77,6 +81,7 @@ import com.example.data.FixtureDataSource
 import com.example.data.RideAlertNotifier
 import com.example.features.account.AccountScreen
 import com.example.features.activity.ActivityScreen
+import com.example.features.admin.SuperAdminScreen
 import com.example.features.auth.GoogleSignInScreen
 import com.example.features.commerce.CommerceAdminScreen
 import com.example.features.driver.DriverAdminScreen
@@ -86,6 +91,7 @@ import com.example.features.ride.RideFlowOverlay
 import com.example.features.services.ServicesScreen
 import com.example.firebase.GoogleAuthManager
 import com.example.firebase.UberFirestoreRepository
+import com.example.model.AdminTab
 import com.example.model.CommerceTab
 import com.example.model.DriverTab
 import com.example.model.MainTab
@@ -483,6 +489,82 @@ fun UberRootApp(
         },
       ) { innerPadding ->
         CommerceAdminScreen(
+          uiState = uiState,
+          viewModel = viewModel,
+          contentPadding = innerPadding,
+          onSignOutClick = onSignOutClick,
+        )
+      }
+      UberModalHost(uiState = uiState, viewModel = viewModel)
+    }
+    UserRole.SuperAdmin -> {
+      Scaffold(
+        containerColor = UberColors.White,
+        contentWindowInsets = WindowInsets.navigationBars,
+        bottomBar = {
+          NavigationBar(
+            containerColor = UberColors.White,
+            tonalElevation = 2.dp,
+          ) {
+            val pendingPixCount = uiState.pendingAdminPixRequests.size
+            val adminTabs = listOf(
+              Triple(AdminTab.Overview, "Resumo", Pair(Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings)),
+              Triple(AdminTab.Drivers, "Motoristas", Pair(Icons.Filled.DirectionsCar, Icons.Outlined.DirectionsCar)),
+              Triple(AdminTab.Commerces, "Lojas", Pair(Icons.Filled.Storefront, Icons.Outlined.Storefront)),
+              Triple(AdminTab.Config, "Config", Pair(Icons.Filled.Settings, Icons.Outlined.Settings)),
+            )
+            adminTabs.forEach { (tab, label, icons) ->
+              val selected = uiState.adminTab == tab
+              val badgeCount = if (tab == AdminTab.Overview) pendingPixCount else 0
+              NavigationBarItem(
+                selected = selected,
+                onClick = { viewModel.selectAdminTab(tab) },
+                icon = {
+                  if (badgeCount > 0) {
+                    BadgedBox(
+                      badge = {
+                        Badge(containerColor = UberColors.ErrorRed, contentColor = UberColors.White) {
+                          Text("$badgeCount")
+                        }
+                      },
+                    ) {
+                      Icon(
+                        imageVector = if (selected) icons.first else icons.second,
+                        contentDescription = label,
+                      )
+                    }
+                  } else {
+                    Icon(
+                      imageVector = if (selected) icons.first else icons.second,
+                      contentDescription = label,
+                    )
+                  }
+                },
+                label = {
+                  Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                      fontSize = 11.sp,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                  )
+                },
+                colors =
+                  NavigationBarItemDefaults.colors(
+                    selectedIconColor = UberColors.Black,
+                    selectedTextColor = UberColors.Black,
+                    unselectedIconColor = UberColors.SecondaryText,
+                    unselectedTextColor = UberColors.SecondaryText,
+                    indicatorColor = Color.Transparent,
+                  ),
+                modifier = Modifier.testTag("admin_tab_${label.lowercase()}"),
+              )
+            }
+          }
+        },
+      ) { innerPadding ->
+        SuperAdminScreen(
           uiState = uiState,
           viewModel = viewModel,
           contentPadding = innerPadding,

@@ -570,6 +570,8 @@ fun BecomeCommerceCheckoutSheet(
   val clipboard = LocalClipboardManager.current
   val pixKey = "r.tobias@hotmail.com.br"
   var userPhoneInput by remember(uiState.rider.phone) { mutableStateOf(uiState.rider.phone) }
+  var storeNameInput by remember { mutableStateOf("") }
+  var storeCategory by remember { mutableStateOf("food") }
   var copiedToast by remember { mutableStateOf(false) }
 
   Column(
@@ -657,8 +659,41 @@ fun BecomeCommerceCheckoutSheet(
       singleLine = true,
       modifier = Modifier.fillMaxWidth().testTag("become_commerce_phone_input"),
     )
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+      value = storeNameInput,
+      onValueChange = { storeNameInput = it },
+      label = { Text("Nome da sua loja ou hotel (opcional)") },
+      placeholder = { Text("Ex: Lanchonete Caiobá / Pousada Sol") },
+      singleLine = true,
+      modifier = Modifier.fillMaxWidth().testTag("become_commerce_store_name_input"),
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      listOf(
+        "food" to "Comida",
+        "drinks" to "Bebidas",
+        "market" to "Mercearia",
+        "service" to "Loja",
+        "hotel" to "Hotel / Pousada",
+      ).forEach { (key, label) ->
+        val selected = storeCategory == key
+        Surface(
+          color = if (selected) UberColors.Black else UberColors.SelectedRow,
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { storeCategory = key },
+        ) {
+          Text(
+            text = label,
+            color = if (selected) UberColors.White else UberColors.Black,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+          )
+        }
+      }
+    }
 
-    if (uiState.commercePixRequestNotice != null) {
+    if (uiState.commercePixRequestNotice != null || uiState.myPendingCommercePix) {
       Spacer(Modifier.height(10.dp))
       Surface(
         color = UberColors.EcoGreen.copy(alpha = 0.12f),
@@ -666,7 +701,8 @@ fun BecomeCommerceCheckoutSheet(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
-          text = uiState.commercePixRequestNotice,
+          text = uiState.commercePixRequestNotice
+            ?: "✓ Sua solicitação PIX de R$ 50 já foi enviada e está aguardando conferência do administrador.",
           style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
           color = UberColors.EcoGreen,
           modifier = Modifier.padding(12.dp),
@@ -680,7 +716,8 @@ fun BecomeCommerceCheckoutSheet(
       onClick = {
         val userEmail = uiState.rider.email.ifBlank { uiState.currentUserEmail }
         val userName = uiState.rider.name.ifBlank { "Lojista" }
-        val msg = "Olá Raul! Realizei o PIX de R$ 50,00 para ativar o plano de lojista/hotel no Mytinhos (30 dias).\n\n• Minha Conta/E-mail: $userEmail\n• Nome: $userName\n• WhatsApp: $userPhoneInput\n\nSegue o comprovante para conferência e liberação do painel!"
+        val storeLine = if (storeNameInput.isNotBlank()) "\n• Loja: ${storeNameInput.trim()} (${commerceCategoryLabel(storeCategory)})" else ""
+        val msg = "Olá Raul! Realizei o PIX de R$ 50,00 para ativar o plano de lojista/hotel no Mytinhos (30 dias).\n\n• Minha Conta/E-mail: $userEmail\n• Nome: $userName\n• WhatsApp: $userPhoneInput$storeLine\n\nSegue o comprovante para conferência e liberação do painel!"
         val encoded = URLEncoder.encode(msg, "UTF-8")
         val url = "https://api.whatsapp.com/send?text=$encoded"
         try {
@@ -697,7 +734,7 @@ fun BecomeCommerceCheckoutSheet(
     Spacer(Modifier.height(8.dp))
 
     Button(
-      onClick = { viewModel.requestCommerceActivationViaPix(userPhoneInput) },
+      onClick = { viewModel.requestCommerceActivationViaPix(userPhoneInput, storeNameInput, storeCategory) },
       colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirm_become_commerce_button"),

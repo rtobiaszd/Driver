@@ -216,6 +216,26 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["customerId", "commerceId", "commerceName", "orderType", "itemsSummary", "totalBrl", "status", "createdAt", "updatedAt"]
+    },
+    "PixRequest": {
+      "title": "PixRequest",
+      "description": "In-app R$ 50/month PIX verification request submitted by aspiring drivers and merchants for Super Admin approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "userName": { "type": "string" },
+        "phone": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["driver", "commerce"] },
+        "storeName": { "type": "string" },
+        "storeCategory": { "type": "string" },
+        "amountBrl": { "type": "number" },
+        "pixKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "requestType", "amountBrl", "pixKey", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -230,6 +250,10 @@
     "/authorized_commerces/{emailDoc}": {
       "schema": { "$ref": "#/entities/AuthorizedCommerce" },
       "description": "Admin-managed whitelist of approved store/hotel emails and phone numbers."
+    },
+    "/pix_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/PixRequest" },
+      "description": "In-app R$ 50/month PIX requests submitted by clients for Super Admin review and 1-tap release."
     },
     "/drivers/{driverId}": {
       "schema": { "$ref": "#/entities/Driver" },

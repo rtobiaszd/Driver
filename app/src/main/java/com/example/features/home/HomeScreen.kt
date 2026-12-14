@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -124,6 +125,94 @@ fun HomeScreen(
             text = if (hasFriend) "Amigos / QR" else "Adicionar",
             style = MaterialTheme.typography.labelMedium,
             color = UberColors.UberBlue,
+          )
+        }
+      }
+
+      if (uiState.isSuperAdmin) {
+        Spacer(Modifier.height(10.dp))
+        val pendingPix = uiState.pendingAdminPixRequests.size
+        Surface(
+          color = UberColors.Black,
+          shape = RoundedCornerShape(14.dp),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(14.dp))
+              .clickable { viewModel.chooseSuperAdminMode() }
+              .testTag("home_super_admin_banner"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = UberColors.StarGold, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Painel Admin Geral",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = UberColors.White,
+              )
+              Text(
+                text = if (pendingPix > 0) "$pendingPix PIX pendente(s) · ${uiState.commerces.size} loja(s) no app"
+                else "Gerenciar PIX, motoristas, lojas (${uiState.commerces.size}) e versão",
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.White.copy(alpha = 0.8f),
+              )
+            }
+            Text("Abrir", style = MaterialTheme.typography.labelLarge, color = UberColors.StarGold)
+          }
+        }
+      }
+
+      if (uiState.isAuthorizedCommerce && uiState.myCommerceProfile == null) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+          color = UberColors.EcoGreen.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(14.dp),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(14.dp))
+              .clickable { viewModel.openCommerceEntry() }
+              .testTag("home_setup_commerce_banner"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Filled.Storefront, contentDescription = null, tint = UberColors.EcoGreen, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Plano Lojista Liberado!",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = UberColors.Black,
+              )
+              Text(
+                text = "Cadastre os dados da sua loja/hotel para aparecer para os clientes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.SecondaryText,
+              )
+            }
+            Text("Cadastrar", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = UberColors.EcoGreen)
+          }
+        }
+      }
+
+      if (uiState.myPendingDriverPix || uiState.myPendingCommercePix) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+          color = UberColors.UberBlue.copy(alpha = 0.10f),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("home_pending_pix_banner"),
+        ) {
+          Text(
+            text = "Solicitação PIX de R$ 50 em análise pelo Admin (r.tobias@hotmail.com.br). Assim que conferido no banco, seu acesso libera automaticamente.",
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.UberBlue,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
           )
         }
       }

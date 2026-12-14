@@ -412,4 +412,52 @@ data class FirestoreCommerceOrder(
   )
 }
 
+@Keep
+@IgnoreExtraProperties
+data class FirestorePixRequest(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val email: String = "",
+  val userName: String = "",
+  val phone: String = "",
+  val requestType: String = "driver", // "driver" or "commerce"
+  val storeName: String = "",
+  val storeCategory: String = "food",
+  val amountBrl: Double = 50.0,
+  val pixKey: String = "r.tobias@hotmail.com.br",
+  val status: String = "pending", // "pending", "approved", "rejected"
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+) {
+  fun toCreateMap(): Map<String, Any> = mapOf(
+    "userId" to userId,
+    "email" to email.trim().lowercase().take(160),
+    "userName" to userName.trim().ifBlank { "Cliente Mytinhos" }.take(100),
+    "phone" to phone.filter { it.isDigit() }.take(30),
+    "requestType" to if (requestType == "commerce") "commerce" else "driver",
+    "storeName" to storeName.trim().take(100),
+    "storeCategory" to if (storeCategory in listOf("food", "drinks", "market", "hotel", "service")) storeCategory else "food",
+    "amountBrl" to amountBrl.coerceIn(1.0, 5000.0),
+    "pixKey" to pixKey.trim().ifBlank { "r.tobias@hotmail.com.br" }.take(160),
+    "status" to "pending",
+    "createdAt" to FieldValue.serverTimestamp(),
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+
+  fun toUpdateMap(existingCreatedAt: Any): Map<String, Any> = mapOf(
+    "userId" to userId,
+    "email" to email.trim().lowercase().take(160),
+    "userName" to userName.trim().ifBlank { "Cliente Mytinhos" }.take(100),
+    "phone" to phone.filter { it.isDigit() }.take(30),
+    "requestType" to if (requestType == "commerce") "commerce" else "driver",
+    "storeName" to storeName.trim().take(100),
+    "storeCategory" to if (storeCategory in listOf("food", "drinks", "market", "hotel", "service")) storeCategory else "food",
+    "amountBrl" to amountBrl.coerceIn(1.0, 5000.0),
+    "pixKey" to pixKey.trim().ifBlank { "r.tobias@hotmail.com.br" }.take(160),
+    "status" to if (status in listOf("pending", "approved", "rejected")) status else "pending",
+    "createdAt" to existingCreatedAt,
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+}
+
 

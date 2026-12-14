@@ -535,6 +535,134 @@ test('Commerce owners require /authorized_commerces PIX approval to manage /comm
   await assertFails(merchantDb.collection('commerce_orders').doc('ord1').delete());
 });
 
+test('Users can submit pending /pix_requests while only super-admin can list all and approve or reject them', async () => {
+  const rider1Db = dbFor('rider1', 'maria@gmail.com');
+  const intruderDb = dbFor('intruder', 'intruso@gmail.com');
+  const adminDb = dbFor(ADMIN_UID, ADMIN_EMAIL);
+
+  // User cannot create an already-approved PIX request
+  await assertFails(
+    rider1Db.collection('pix_requests').doc('commerce_rider1').set({
+      userId: 'rider1',
+      email: 'maria@gmail.com',
+      userName: 'Maria Loja',
+      phone: '41999990000',
+      requestType: 'commerce',
+      storeName: 'Sorveteria Praia',
+      storeCategory: 'food',
+      amountBrl: 50.0,
+      pixKey: 'r.tobias@hotmail.com.br',
+      status: 'approved',
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  // User creates own pending PIX request
+  await assertSucceeds(
+    rider1Db.collection('pix_requests').doc('commerce_rider1').set({
+      userId: 'rider1',
+      email: 'maria@gmail.com',
+      userName: 'Maria Loja',
+      phone: '41999990000',
+      requestType: 'commerce',
+      storeName: 'Sorveteria Praia',
+      storeCategory: 'food',
+      amountBrl: 50.0,
+      pixKey: 'r.tobias@hotmail.com.br',
+      status: 'pending',
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  // Non-admin cannot read another user's PIX request or approve their own
+  await assertFails(intruderDb.collection('pix_requests').doc('commerce_rider1').get());
+  await assertFails(
+    rider1Db.collection('pix_requests').doc('commerce_rider1').update({
+      status: 'approved',
+      updatedAt: tsNow(),
+    })
+  );
+
+  // Super admin can list all and approve
+  await assertSucceeds(adminDb.collection('pix_requests').get());
+  await assertSucceeds(
+    adminDb.collection('pix_requests').doc('commerce_rider1').update({
+      status: 'approved',
+      updatedAt: tsNow(),
+    })
+  );
+});
+
+test('Super-admin can pre-publish a store for an authorized ownerEmail and merchant can manage it and its items/orders', async () => {
+  const adminDb = dbFor(ADMIN_UID, ADMIN_EMAIL);
+  const hotelOwnerDb = dbFor('hotel_uid_99', 'hotel@matinhos.com');
+  const customerDb = dbFor('rider1', 'maria@gmail.com');
+  const intruderDb = dbFor('intruder', 'intruso@gmail.com');
+
+  await assertSucceeds(authorizeCommerceEmail('hotel@matinhos.com', '41988887777'));
+  const docId = 'store_hotel_at_matinhos_com';
+
+  // Super admin creates store on behalf of ownerEmail
+  await assertSucceeds(
+    adminDb.collection('commerces').doc(docId).set({
+      commerceId: docId,
+      ownerEmail: 'hotel@matinhos.com',
+      name: 'Pousada Brisa do Mar',
+      category: 'hotel',
+      neighborhood: 'Caiobá',
+      phone: '41988887777',
+      isActive: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  // Merchant whose UID differs from docId can still manage the admin-seeded store via ownerEmail
+  await assertSucceeds(
+    hotelOwnerDb.collection('commerces').doc(docId).update({
+      isActive: true,
+      updatedAt: tsNow(),
+    })
+  );
+  await assertSucceeds(
+    hotelOwnerDb.collection('commerce_items').doc('room1').set({
+      commerceId: docId,
+      commerceName: 'Pousada Brisa do Mar',
+      itemType: 'room',
+      name: 'Suíte Casal',
+      priceBrl: 250.0,
+      isAvailable: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  // Customer places reservation and merchant confirms
+  await assertSucceeds(
+    customerDb.collection('commerce_orders').doc('res1').set({
+      customerId: 'rider1',
+      customerName: 'Maria',
+      commerceId: docId,
+      commerceName: 'Pousada Brisa do Mar',
+      orderType: 'reservation',
+      itemsSummary: 'Suíte Casal (2 diárias)',
+      totalBrl: 500.0,
+      status: 'pending',
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+  await assertSucceeds(
+    hotelOwnerDb.collection('commerce_orders').doc('res1').update({
+      status: 'confirmed',
+      updatedAt: tsNow(),
+    })
+  );
+  await assertFails(intruderDb.collection('commerce_orders').doc('res1').get());
+});
+
 test('Unknown top-level collection denied', async () => {
   const rider1Db = dbFor('rider1', 'maria@gmail.com');
   await assertFails(rider1Db.collection('secrets').doc('doc1').get());

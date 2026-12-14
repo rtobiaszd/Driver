@@ -1,6 +1,36 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSuperAdmin() {
+      return request.auth != null
+        && ('email' in request.auth.token)
+        && request.auth.token.email.lower() == 'sb4fun88@gmail.com';
+    }
+
+    function isAuthorizedCommerceEmail() {
+      return request.auth != null
+        && ('email' in request.auth.token)
+        && (
+          isSuperAdmin()
+          || (
+            exists(/databases/$(database)/documents/authorized_commerces/$(request.auth.token.email.lower()))
+            && get(/databases/$(database)/documents/authorized_commerces/$(request.auth.token.email.lower())).data.isActive == true
+          )
+        );
+    }
+
+    function isCommerceOwner(commerceId) {
+      return request.auth != null && (
+        request.auth.uid == commerceId
+        || (
+          ('email' in request.auth.token)
+          && exists(/databases/$(database)/documents/commerces/$(commerceId))
+          && ('ownerEmail' in get(/databases/$(database)/documents/commerces/$(commerceId)).data)
+          && get(/databases/$(database)/documents/commerces/$(commerceId)).data.ownerEmail.lower() == request.auth.token.email.lower()
+        )
+      );
+    }
+
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
@@ -8,15 +38,53 @@ service cloud.firestore {
     match /authorized_drivers/{emailDoc} {
       allow get: if request.auth != null && ('email' in request.auth.token)
         && (request.auth.token.email.lower() == 'sb4fun88@gmail.com' || request.auth.token.email.lower() == emailDoc);
-      allow list, write: if request.auth != null && ('email' in request.auth.token)
-        && request.auth.token.email.lower() == 'sb4fun88@gmail.com';
+      allow list, write: if isSuperAdmin();
     }
 
     match /authorized_commerces/{emailDoc} {
       allow get: if request.auth != null && ('email' in request.auth.token)
         && (request.auth.token.email.lower() == 'sb4fun88@gmail.com' || request.auth.token.email.lower() == emailDoc);
-      allow list, write: if request.auth != null && ('email' in request.auth.token)
-        && request.auth.token.email.lower() == 'sb4fun88@gmail.com';
+      allow list, write: if isSuperAdmin();
+    }
+
+    match /pix_requests/{reqId} {
+      allow get: if request.auth != null && (
+        isSuperAdmin()
+        || reqId.matches('^(driver|commerce)_' + request.auth.uid + '$')
+        || (resource != null && resource.data.userId == request.auth.uid)
+      );
+      allow list: if request.auth != null && (
+        isSuperAdmin()
+        || resource.data.userId == request.auth.uid
+      );
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.requestType in ['driver', 'commerce']
+        && request.resource.data.status == 'pending'
+        && request.resource.data.amountBrl is number
+        && request.resource.data.amountBrl > 0
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt <= request.time
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt <= request.time;
+      allow update: if request.auth != null
+        && (
+          (
+            isSuperAdmin()
+            && request.resource.data.userId == resource.data.userId
+            && request.resource.data.requestType == resource.data.requestType
+            && request.resource.data.status in ['pending', 'approved', 'rejected']
+          )
+          || (
+            resource.data.userId == request.auth.uid
+            && request.resource.data.userId == resource.data.userId
+            && request.resource.data.requestType == resource.data.requestType
+            && request.resource.data.status == 'pending'
+          )
+        )
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt <= request.time;
+      allow delete: if isSuperAdmin();
     }
 
     match /drivers/{driverId} {
@@ -24,7 +92,7 @@ service cloud.firestore {
       allow write: if request.auth != null && request.auth.uid == driverId
         && ('email' in request.auth.token)
         && (
-          request.auth.token.email.lower() == 'sb4fun88@gmail.com'
+          isSuperAdmin()
           || get(/databases/$(database)/documents/authorized_drivers/$(request.auth.token.email.lower())).data.isActive == true
         );
     }
@@ -59,20 +127,21 @@ service cloud.firestore {
 
     match /app_config/{docId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && ('email' in request.auth.token)
-        && request.auth.token.email.lower() == 'sb4fun88@gmail.com';
+      allow write: if isSuperAdmin();
     }
 
     match /commerces/{commerceId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null
-        && request.auth.uid == commerceId
         && ('email' in request.auth.token)
         && (
-          request.auth.token.email.lower() == 'sb4fun88@gmail.com'
-          || get(/databases/$(database)/documents/authorized_commerces/$(request.auth.token.email.lower())).data.isActive == true
+          isSuperAdmin()
+          || (
+            request.auth.uid == commerceId
+            && isAuthorizedCommerceEmail()
+          )
         )
-        && request.resource.data.commerceId == request.auth.uid
+        && request.resource.data.commerceId == commerceId
         && request.resource.data.category in ['food', 'drinks', 'market', 'hotel', 'service']
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
@@ -83,10 +152,13 @@ service cloud.firestore {
       allow update: if request.auth != null
         && ('email' in request.auth.token)
         && (
-          request.auth.token.email.lower() == 'sb4fun88@gmail.com'
+          isSuperAdmin()
           || (
-            request.auth.uid == commerceId
-            && get(/databases/$(database)/documents/authorized_commerces/$(request.auth.token.email.lower())).data.isActive == true
+            isAuthorizedCommerceEmail()
+            && (
+              request.auth.uid == commerceId
+              || (('ownerEmail' in resource.data) && resource.data.ownerEmail.lower() == request.auth.token.email.lower())
+            )
           )
         )
         && request.resource.data.commerceId == resource.data.commerceId
@@ -95,20 +167,19 @@ service cloud.firestore {
         && request.resource.data.updatedAt <= request.time;
       allow delete: if request.auth != null
         && (
-          request.auth.uid == commerceId
-          || (('email' in request.auth.token) && request.auth.token.email.lower() == 'sb4fun88@gmail.com')
+          isSuperAdmin()
+          || request.auth.uid == commerceId
+          || (('email' in request.auth.token) && ('ownerEmail' in resource.data) && resource.data.ownerEmail.lower() == request.auth.token.email.lower())
         );
     }
 
     match /commerce_items/{itemId} {
       allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && ('email' in request.auth.token)
+      allow create: if isAuthorizedCommerceEmail()
         && (
-          request.auth.token.email.lower() == 'sb4fun88@gmail.com'
-          || get(/databases/$(database)/documents/authorized_commerces/$(request.auth.token.email.lower())).data.isActive == true
+          isSuperAdmin()
+          || isCommerceOwner(request.resource.data.commerceId)
         )
-        && request.resource.data.commerceId == request.auth.uid
         && request.resource.data.itemType in ['menu', 'drink', 'grocery', 'room', 'service']
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
@@ -118,25 +189,28 @@ service cloud.firestore {
         && request.resource.data.createdAt <= request.time
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.updatedAt <= request.time;
-      allow update: if request.auth != null
-        && ('email' in request.auth.token)
+      allow update: if isAuthorizedCommerceEmail()
         && (
-          request.auth.token.email.lower() == 'sb4fun88@gmail.com'
-          || get(/databases/$(database)/documents/authorized_commerces/$(request.auth.token.email.lower())).data.isActive == true
+          isSuperAdmin()
+          || isCommerceOwner(resource.data.commerceId)
         )
-        && resource.data.commerceId == request.auth.uid
         && request.resource.data.commerceId == resource.data.commerceId
         && request.resource.data.itemType in ['menu', 'drink', 'grocery', 'room', 'service']
         && request.resource.data.priceBrl is number
         && request.resource.data.priceBrl >= 0
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.updatedAt <= request.time;
-      allow delete: if request.auth != null && resource.data.commerceId == request.auth.uid;
+      allow delete: if request.auth != null
+        && (isSuperAdmin() || isCommerceOwner(resource.data.commerceId));
     }
 
     match /commerce_orders/{orderId} {
       allow read: if request.auth != null
-        && (resource.data.customerId == request.auth.uid || resource.data.commerceId == request.auth.uid);
+        && (
+          isSuperAdmin()
+          || resource.data.customerId == request.auth.uid
+          || isCommerceOwner(resource.data.commerceId)
+        );
       allow create: if request.auth != null
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.status == 'pending'
@@ -149,7 +223,11 @@ service cloud.firestore {
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.updatedAt <= request.time;
       allow update: if request.auth != null
-        && (resource.data.customerId == request.auth.uid || resource.data.commerceId == request.auth.uid)
+        && (
+          isSuperAdmin()
+          || resource.data.customerId == request.auth.uid
+          || isCommerceOwner(resource.data.commerceId)
+        )
         && request.resource.data.customerId == resource.data.customerId
         && request.resource.data.commerceId == resource.data.commerceId
         && request.resource.data.status in ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'completed', 'cancelled']
