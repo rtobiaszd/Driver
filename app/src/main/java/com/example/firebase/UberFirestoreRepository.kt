@@ -781,52 +781,6 @@ class UberFirestoreRepository(context: Context) {
     Result.failure(e)
   }
 
-  suspend fun addCommerceItemsBatch(items: List<FirestoreCommerceItem>): Result<List<FirestoreCommerceItem>> = try {
-    val created = mutableListOf<FirestoreCommerceItem>()
-    items.chunked(200).forEach { chunk ->
-      val batch = db.batch()
-      chunk.forEach { item ->
-        val docRef = db.collection("commerce_items").document()
-        val payload = item.copy(id = docRef.id)
-        batch.set(docRef, payload.toCreateMap())
-        created.add(payload)
-      }
-      batch.commit().await()
-    }
-    Result.success(created)
-  } catch (e: CancellationException) {
-    throw e
-  } catch (e: Exception) {
-    FirestoreErrorHandler.handleFirestoreError(e, OperationType.CREATE, "commerce_items", currentUid())
-    Result.failure(e)
-  }
-
-  suspend fun updateCommerceItem(
-    itemId: String,
-    name: String,
-    description: String,
-    priceBrl: Double,
-    categoryName: String,
-    imageUrl: String,
-  ): Result<Unit> = try {
-    db.collection("commerce_items").document(itemId).update(
-      mapOf(
-        "name" to name.trim().ifBlank { "Item" }.take(100),
-        "description" to description.trim().take(240),
-        "priceBrl" to priceBrl.coerceIn(0.0, 50000.0),
-        "categoryName" to categoryName.trim().take(60),
-        "imageUrl" to imageUrl.trim().take(65000),
-        "updatedAt" to FieldValue.serverTimestamp(),
-      ),
-    ).await()
-    Result.success(Unit)
-  } catch (e: CancellationException) {
-    throw e
-  } catch (e: Exception) {
-    FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "commerce_items/$itemId", currentUid())
-    Result.failure(e)
-  }
-
   suspend fun toggleCommerceItemAvailability(itemId: String, available: Boolean): Result<Unit> = try {
     db.collection("commerce_items").document(itemId).update(
       mapOf(
