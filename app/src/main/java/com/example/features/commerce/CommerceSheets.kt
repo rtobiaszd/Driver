@@ -2,8 +2,12 @@ package com.example.features.commerce
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,9 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,11 +33,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.LocalBar
 import androidx.compose.material.icons.filled.LocalGroceryStore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
@@ -50,24 +58,30 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.components.CommercePhoto
 import com.example.components.PaymentIntermediaryNotice
+import com.example.data.ImagePickerUtils
 import com.example.firebase.FirestoreCommerce
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
 import com.example.viewmodel.UberViewModel
 import java.net.URLEncoder
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 fun formatBrl(amount: Double): String =
   "R$ " + String.format(Locale("pt", "BR"), "%.2f", amount)
@@ -94,9 +108,8 @@ fun CommerceStoreDetailSheet(
 
   var pixCopied by remember { mutableStateOf(false) }
   var notes by remember { mutableStateOf("") }
-  var paymentMethod by remember(isHotel) {
-    mutableStateOf("Pix Direto")
-  }
+  var paymentMethod by remember(isHotel) { mutableStateOf("Pix Direto") }
+  var selectedSectionFilter by remember(commerce.commerceId) { mutableStateOf("Tudo") }
 
   // Food / market cart state
   val cartQuantities = remember(commerce.commerceId) { mutableStateMapOf<String, Int>() }
@@ -118,6 +131,7 @@ fun CommerceStoreDetailSheet(
 
   val selectedRoom = items.firstOrNull { it.id == selectedRoomId } ?: items.firstOrNull()
   val itemsSubtotal = items.sumOf { (cartQuantities[it.id] ?: 0) * it.priceBrl }
+  val totalCartCount = items.sumOf { cartQuantities[it.id] ?: 0 }
   val deliveryFee = if (!isHotel && orderType == "delivery") commerce.deliveryFeeBrl else 0.0
   val totalBrl = if (isHotel) {
     (selectedRoom?.priceBrl ?: 0.0) * nightsCount
@@ -125,50 +139,156 @@ fun CommerceStoreDetailSheet(
     itemsSubtotal + deliveryFee
   }
 
+  val sectionTitles = remember(items) {
+    listOf("Tudo") + items.map { it.categoryName.ifBlank { "Cardápio" } }.distinct()
+  }
+  val visibleItems = remember(items, selectedSectionFilter) {
+    if (selectedSectionFilter == "Tudo") items
+    else items.filter { it.categoryName.ifBlank { "Cardápio" } == selectedSectionFilter }
+  }
+  val groupedItems = remember(visibleItems) {
+    visibleItems.groupBy { it.categoryName.ifBlank { "Destaques" } }
+  }
+
   Column(
     modifier =
       Modifier
         .fillMaxWidth()
-        .heightIn(max = 560.dp)
+        .heightIn(max = 600.dp)
         .verticalScroll(rememberScrollState()),
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    // iFood-style Cover Banner + Overlapping Logo Header
+    Box(modifier = Modifier.fillMaxWidth()) {
       Box(
-        modifier = Modifier.size(46.dp).clip(CircleShape).background(UberColors.SelectedRow),
-        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(126.dp)
+          .clip(RoundedCornerShape(16.dp))
+          .background(
+            Brush.linearGradient(
+              colors = if (isHotel) {
+                listOf(UberColors.HotelIndigo, UberColors.Black)
+              } else {
+                listOf(UberColors.FoodRed, UberColors.Black)
+              },
+            ),
+          ),
       ) {
-        Icon(
-          imageVector = when (commerce.category) {
-            "food" -> Icons.Filled.Restaurant
-            "drinks" -> Icons.Filled.LocalBar
-            "market" -> Icons.Filled.LocalGroceryStore
-            "hotel" -> Icons.Filled.Hotel
-            else -> Icons.Filled.Storefront
-          },
+        CommercePhoto(
+          imageUrl = commerce.bannerUrl.ifBlank { commerce.imageUrl },
           contentDescription = commerce.name,
-          tint = UberColors.Black,
-          modifier = Modifier.size(24.dp),
+          modifier = Modifier.fillMaxSize(),
+          fallback = {
+            Icon(
+              imageVector = when (commerce.category) {
+                "food" -> Icons.Filled.Restaurant
+                "drinks" -> Icons.Filled.LocalBar
+                "market" -> Icons.Filled.LocalGroceryStore
+                "hotel" -> Icons.Filled.Hotel
+                else -> Icons.Filled.Storefront
+              },
+              contentDescription = commerce.name,
+              tint = UberColors.White.copy(alpha = 0.35f),
+              modifier = Modifier.size(56.dp),
+            )
+          },
         )
-      }
-      Spacer(Modifier.width(12.dp))
-      Column(modifier = Modifier.weight(1f)) {
-        Text(commerce.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-        Text(
-          text = "${commerceCategoryLabel(commerce.category)} · ${commerce.neighborhood}",
-          style = MaterialTheme.typography.bodySmall,
-          color = UberColors.SecondaryText,
-        )
-      }
-      Surface(
-        color = if (commerce.isActive) UberColors.EcoGreen.copy(alpha = 0.14f) else UberColors.ErrorRed.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(12.dp),
-      ) {
-        Text(
-          text = if (commerce.isActive) "Aberto" else "Fechado",
-          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+        Surface(
           color = if (commerce.isActive) UberColors.EcoGreen else UberColors.ErrorRed,
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+        ) {
+          Text(
+            text = if (commerce.isActive) "Aberto" else "Fechado",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = UberColors.White,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+          )
+        }
+      }
+
+      // Circular store logo overlapping banner
+      Surface(
+        shape = CircleShape,
+        color = UberColors.White,
+        shadowElevation = 4.dp,
+        modifier = Modifier
+          .align(Alignment.BottomStart)
+          .padding(start = 14.dp)
+          .offset(y = 26.dp)
+          .size(64.dp)
+          .border(2.5.dp, UberColors.White, CircleShape),
+      ) {
+        CommercePhoto(
+          imageUrl = commerce.imageUrl.ifBlank { commerce.bannerUrl },
+          contentDescription = commerce.name,
+          modifier = Modifier.fillMaxSize().clip(CircleShape),
+          fallback = {
+            Box(
+              modifier = Modifier.fillMaxSize().background(UberColors.SelectedRow),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = when (commerce.category) {
+                  "food" -> Icons.Filled.Restaurant
+                  "drinks" -> Icons.Filled.LocalBar
+                  "market" -> Icons.Filled.LocalGroceryStore
+                  "hotel" -> Icons.Filled.Hotel
+                  else -> Icons.Filled.Storefront
+                },
+                contentDescription = commerce.name,
+                tint = UberColors.Black,
+                modifier = Modifier.size(28.dp),
+              )
+            }
+          },
         )
+      }
+    }
+
+    Spacer(Modifier.height(34.dp))
+
+    Text(commerce.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+    Spacer(Modifier.height(2.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.Star, contentDescription = null, tint = UberColors.StarGold, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(
+          String.format(Locale.US, "%.1f", commerce.rating),
+          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        )
+      }
+      Text("·", color = UberColors.SecondaryText)
+      Text(
+        text = "${commerceCategoryLabel(commerce.category)} · ${commerce.neighborhood}",
+        style = MaterialTheme.typography.bodySmall,
+        color = UberColors.SecondaryText,
+      )
+    }
+
+    if (!isHotel) {
+      Spacer(Modifier.height(6.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(8.dp)) {
+          Text(
+            text = "${commerce.etaMinutes}-${commerce.etaMinutes + 10} min",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = UberColors.Black,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          )
+        }
+        Surface(
+          color = if (commerce.deliveryFeeBrl <= 0.0) UberColors.EcoGreen.copy(alpha = 0.14f) else UberColors.SelectedRow,
+          shape = RoundedCornerShape(8.dp),
+        ) {
+          Text(
+            text = if (commerce.deliveryFeeBrl <= 0.0) "Entrega grátis" else "Entrega ${formatBrl(commerce.deliveryFeeBrl)}",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = if (commerce.deliveryFeeBrl <= 0.0) UberColors.EcoGreen else UberColors.Black,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          )
+        }
       }
     }
 
@@ -182,70 +302,44 @@ fun CommerceStoreDetailSheet(
       }
     }
 
-    Spacer(Modifier.height(8.dp))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.Star, contentDescription = null, tint = UberColors.StarGold, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(String.format(Locale.US, "%.1f", commerce.rating), style = MaterialTheme.typography.labelMedium)
-      }
-      if (!isHotel) {
-        Text("Previsão: ${commerce.etaMinutes} min", style = MaterialTheme.typography.labelMedium, color = UberColors.SecondaryText)
-        Text(
-          text = if (commerce.deliveryFeeBrl <= 0.0) "Entrega grátis" else "Entrega ${formatBrl(commerce.deliveryFeeBrl)}",
-          style = MaterialTheme.typography.labelMedium,
-          color = UberColors.EcoGreen,
-        )
-      }
-    }
-
-    if (commerce.pixKey.isNotBlank()) {
+    if (commerce.pixKey.isNotBlank() || commerce.phone.isNotBlank()) {
       Spacer(Modifier.height(10.dp))
-      Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text("Chave PIX do estabelecimento:", style = MaterialTheme.typography.labelSmall, color = UberColors.SecondaryText)
-            Text(commerce.pixKey, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (commerce.phone.isNotBlank()) {
+          OutlinedButton(
+            onClick = {
+              val msg = "Olá ${commerce.name}! Vi seu espaço no app Mytinhos."
+              val url = "https://api.whatsapp.com/send?phone=${commerce.phone}&text=${URLEncoder.encode(msg, "UTF-8")}"
+              try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+              } catch (_: Exception) {}
+            },
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+          ) {
+            Text("WhatsApp", color = UberColors.Black)
           }
+        }
+        if (commerce.pixKey.isNotBlank()) {
           OutlinedButton(
             onClick = {
               clipboard.setText(AnnotatedString(commerce.pixKey))
               pixCopied = true
             },
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            modifier = Modifier.heightIn(min = 40.dp),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
           ) {
-            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp), tint = UberColors.Black)
             Spacer(Modifier.width(4.dp))
-            Text(if (pixCopied) "Copiado" else "Copiar")
+            Text(if (pixCopied) "PIX Copiado" else "Copiar PIX", color = UberColors.Black)
           }
         }
       }
     }
 
-    if (commerce.phone.isNotBlank()) {
-      Spacer(Modifier.height(8.dp))
-      OutlinedButton(
-        onClick = {
-          val msg = "Olá ${commerce.name}! Vi seu espaço no app Mytinhos."
-          val url = "https://api.whatsapp.com/send?phone=${commerce.phone}&text=${URLEncoder.encode(msg, "UTF-8")}"
-          try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-          } catch (_: Exception) {}
-        },
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
-      ) {
-        Text("Falar no WhatsApp do Estabelecimento", color = UberColors.Black)
-      }
-    }
-
     Spacer(Modifier.height(14.dp))
     HorizontalDivider(color = UberColors.Divider)
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(12.dp))
 
     if (isHotel) {
       Text("Quartos & Acomodações", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
@@ -260,13 +354,13 @@ fun CommerceStoreDetailSheet(
         items.forEach { room ->
           val isSelected = selectedRoom?.id == room.id
           Surface(
-            color = if (isSelected) UberColors.Black else UberColors.SelectedRow,
-            shape = RoundedCornerShape(12.dp),
+            color = if (isSelected) UberColors.HotelIndigo else UberColors.SelectedRow,
+            shape = RoundedCornerShape(14.dp),
             modifier =
               Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable { selectedRoomId = room.id }
                 .testTag("commerce_room_${room.id}"),
           ) {
@@ -274,6 +368,20 @@ fun CommerceStoreDetailSheet(
               modifier = Modifier.padding(12.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
+              CommercePhoto(
+                imageUrl = room.imageUrl,
+                contentDescription = room.name,
+                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).background(UberColors.White),
+                fallback = {
+                  Icon(
+                    Icons.Filled.Hotel,
+                    contentDescription = null,
+                    tint = if (isSelected) UberColors.HotelIndigo else UberColors.SecondaryText,
+                    modifier = Modifier.size(26.dp),
+                  )
+                },
+              )
+              Spacer(Modifier.width(12.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(
                   text = room.name,
@@ -284,15 +392,17 @@ fun CommerceStoreDetailSheet(
                   Text(
                     text = room.description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isSelected) UberColors.White.copy(alpha = 0.8f) else UberColors.SecondaryText,
+                    color = if (isSelected) UberColors.White.copy(alpha = 0.85f) else UberColors.SecondaryText,
+                    maxLines = 2,
                   )
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                  text = "${formatBrl(room.priceBrl)}/noite",
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                  color = if (isSelected) UberColors.StarGold else UberColors.EcoGreen,
+                )
               }
-              Text(
-                text = "${formatBrl(room.priceBrl)}/noite",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (isSelected) UberColors.StarGold else UberColors.EcoGreen,
-              )
             }
           }
         }
@@ -348,16 +458,31 @@ fun CommerceStoreDetailSheet(
         }
       }
     } else {
-      Text(
-        text = when (commerce.category) {
-          "market" -> "Produtos da Mercearia"
-          "drinks" -> "Cardápio de Bebidas"
-          "service" -> "Produtos da Loja"
-          else -> "Cardápio"
-        },
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-      )
-      Spacer(Modifier.height(8.dp))
+      // iFood-style Section Filter Pills
+      if (sectionTitles.size > 2) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          sectionTitles.forEach { sec ->
+            val selected = selectedSectionFilter == sec
+            Surface(
+              color = if (selected) UberColors.FoodRed else UberColors.SelectedRow,
+              shape = RoundedCornerShape(20.dp),
+              modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { selectedSectionFilter = sec },
+            ) {
+              Text(
+                text = sec,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (selected) UberColors.White else UberColors.Black,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+              )
+            }
+          }
+        }
+        Spacer(Modifier.height(12.dp))
+      }
+
       if (items.isEmpty()) {
         OutlinedTextField(
           value = customOrderText,
@@ -367,41 +492,156 @@ fun CommerceStoreDetailSheet(
           modifier = Modifier.fillMaxWidth().testTag("commerce_custom_order_input"),
         )
       } else {
-        items.forEach { item ->
-          val qty = cartQuantities[item.id] ?: 0
+        groupedItems.forEach { (sectionName, sectionItems) ->
+          Text(
+            text = sectionName,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = UberColors.Black,
+            modifier = Modifier.padding(vertical = 6.dp),
+          )
+          sectionItems.forEach { item ->
+            val qty = cartQuantities[item.id] ?: 0
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { cartQuantities[item.id] = qty + 1 }
+                .padding(vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              // Left column: name, 2-line description, price
+              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                  text = item.name,
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                  color = UberColors.Black,
+                )
+                if (item.description.isNotBlank()) {
+                  Spacer(Modifier.height(3.dp))
+                  Text(
+                    text = item.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UberColors.SecondaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                  text = formatBrl(item.priceBrl),
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                  color = UberColors.EcoGreen,
+                )
+              }
+
+              // Right column: iFood-style product photo + floating + / - qty + controls
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(modifier = Modifier.size(86.dp)) {
+                  CommercePhoto(
+                    imageUrl = item.imageUrl,
+                    contentDescription = item.name,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(UberColors.SelectedRow),
+                    fallback = {
+                      Icon(
+                        imageVector = when (commerce.category) {
+                          "drinks" -> Icons.Filled.LocalBar
+                          "market" -> Icons.Filled.LocalGroceryStore
+                          "service" -> Icons.Filled.ShoppingBag
+                          else -> Icons.Filled.Fastfood
+                        },
+                        contentDescription = null,
+                        tint = UberColors.SubtleGrey,
+                        modifier = Modifier.size(30.dp),
+                      )
+                    },
+                  )
+                  if (qty == 0) {
+                    Surface(
+                      color = UberColors.White,
+                      shape = CircleShape,
+                      shadowElevation = 3.dp,
+                      modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable { cartQuantities[item.id] = 1 }
+                        .testTag("commerce_item_add_${item.id}"),
+                    ) {
+                      Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Add, contentDescription = "Adicionar ${item.name}", tint = UberColors.FoodRed, modifier = Modifier.size(20.dp))
+                      }
+                    }
+                  }
+                }
+                if (qty > 0) {
+                  Spacer(Modifier.height(6.dp))
+                  Surface(
+                    color = UberColors.FoodRed,
+                    shape = RoundedCornerShape(18.dp),
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                      IconButton(
+                        onClick = {
+                          val next = qty - 1
+                          if (next <= 0) cartQuantities.remove(item.id) else cartQuantities[item.id] = next
+                        },
+                        modifier = Modifier.size(28.dp).testTag("commerce_item_remove_${item.id}"),
+                      ) {
+                        Icon(Icons.Filled.Remove, contentDescription = "Remover ${item.name}", tint = UberColors.White, modifier = Modifier.size(16.dp))
+                      }
+                      Text(
+                        text = "$qty",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = UberColors.White,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                      )
+                      IconButton(
+                        onClick = { cartQuantities[item.id] = qty + 1 },
+                        modifier = Modifier.size(28.dp).testTag("commerce_item_add_${item.id}"),
+                      ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Adicionar ${item.name}", tint = UberColors.White, modifier = Modifier.size(16.dp))
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            HorizontalDivider(color = UberColors.Divider)
+          }
+        }
+      }
+
+      if (totalCartCount > 0) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+          color = UberColors.FoodRedSoft,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("commerce_cart_summary_bar"),
+        ) {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(item.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-              if (item.description.isNotBlank()) {
-                Text(item.description, style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
-              }
-              Text(formatBrl(item.priceBrl), style = MaterialTheme.typography.labelLarge, color = UberColors.EcoGreen)
-            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-              if (qty > 0) {
-                IconButton(
-                  onClick = {
-                    val next = qty - 1
-                    if (next <= 0) cartQuantities.remove(item.id) else cartQuantities[item.id] = next
-                  },
-                  modifier = Modifier.size(40.dp).testTag("commerce_item_remove_${item.id}"),
-                ) {
-                  Icon(Icons.Filled.Remove, contentDescription = "Remover ${item.name}")
-                }
-                Text("$qty", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-              }
-              IconButton(
-                onClick = { cartQuantities[item.id] = qty + 1 },
-                modifier = Modifier.size(40.dp).testTag("commerce_item_add_${item.id}"),
-              ) {
-                Icon(Icons.Filled.Add, contentDescription = "Adicionar ${item.name}")
-              }
+              Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = UberColors.FoodRed, modifier = Modifier.size(18.dp))
+              Spacer(Modifier.width(8.dp))
+              Text(
+                text = "Sacola · $totalCartCount ${if (totalCartCount == 1) "item" else "itens"}",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = UberColors.Black,
+              )
             }
+            Text(
+              text = formatBrl(itemsSubtotal),
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+              color = UberColors.FoodRed,
+            )
           }
-          HorizontalDivider(color = UberColors.Divider)
         }
       }
 
@@ -498,7 +738,7 @@ fun CommerceStoreDetailSheet(
             needsDriverDelivery = false,
           )
         },
-        colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+        colors = ButtonDefaults.buttonColors(containerColor = UberColors.HotelIndigo, contentColor = UberColors.White),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("commerce_submit_reservation_button"),
       ) {
@@ -531,7 +771,7 @@ fun CommerceStoreDetailSheet(
           }
         },
         enabled = finalSummary.isNotBlank(),
-        colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+        colors = ButtonDefaults.buttonColors(containerColor = UberColors.FoodRed, contentColor = UberColors.White),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("commerce_submit_order_button"),
       ) {
@@ -590,7 +830,7 @@ fun BecomeCommerceCheckoutSheet(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-          "• Painel completo para comida, bebidas, lojas, hotéis e pousadas\n• Catálogo de produtos, cardápios e diárias\n• Acompanhamento de pedidos em tempo real (entrega por conta da loja)",
+          "• Painel estilo iFood para comida, bebidas, lojas e hotéis\n• Catálogo com fotos e importação rápida do iFood / 99Food\n• Pedidos e reservas em tempo real (entrega por conta da loja)",
           style = MaterialTheme.typography.bodySmall,
           color = UberColors.SecondaryText,
         )
@@ -740,6 +980,8 @@ fun BecomeCommerceSetupSheet(
   uiState: UberUiState,
   viewModel: UberViewModel,
 ) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val existing = uiState.myCommerceProfile
   var category by remember(existing) { mutableStateOf(existing?.category ?: "food") }
   var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
@@ -750,6 +992,15 @@ fun BecomeCommerceSetupSheet(
   var deliveryFeeStr by remember(existing) { mutableStateOf((existing?.deliveryFeeBrl ?: 5.0).toString()) }
   var etaStr by remember(existing) { mutableStateOf((existing?.etaMinutes ?: 30).toString()) }
   var description by remember(existing) { mutableStateOf(existing?.description ?: "") }
+  var logoUrl by remember(existing) { mutableStateOf(existing?.imageUrl ?: "") }
+
+  val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) {
+      scope.launch {
+        ImagePickerUtils.uriToCompressedDataUri(context, uri, 260)?.let { logoUrl = it }
+      }
+    }
+  }
 
   Column(
     modifier =
@@ -781,7 +1032,20 @@ fun BecomeCommerceSetupSheet(
       }
     }
 
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      CommercePhoto(
+        imageUrl = logoUrl,
+        contentDescription = "Logo",
+        modifier = Modifier.size(52.dp).clip(CircleShape).background(UberColors.SelectedRow),
+        fallback = { Icon(Icons.Filled.Storefront, contentDescription = null, tint = UberColors.Black) },
+      )
+      OutlinedButton(onClick = { logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+        Text(if (logoUrl.isBlank()) "Escolher Logo" else "Trocar Logo", color = UberColors.Black)
+      }
+    }
+
+    Spacer(Modifier.height(10.dp))
     Text("Tipo de negócio", style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(6.dp))
     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -902,6 +1166,7 @@ fun BecomeCommerceSetupSheet(
           deliveryFeeBrl = deliveryFeeStr.toDoubleOrNull() ?: 5.0,
           etaMinutes = etaStr.toIntOrNull() ?: 30,
           isActive = existing?.isActive ?: true,
+          imageUrl = logoUrl,
         )
       },
       colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),

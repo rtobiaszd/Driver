@@ -1,5 +1,6 @@
 package com.example.features.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,9 +53,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.components.CommercePhoto
 import com.example.components.UberWordmark
+import com.example.features.commerce.formatBrl
 import com.example.model.ActiveSheetModal
 import com.example.model.CommerceCategoryFilter
 import com.example.model.MainTab
@@ -61,6 +67,7 @@ import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
 import com.example.viewmodel.UberViewModel
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -71,6 +78,8 @@ fun HomeScreen(
   val haptics = LocalHapticFeedback.current
   val topSuggestions = uiState.services.take(4)
   val activeDriver = uiState.selectedProduct.driver
+  val activeDeliveryStores = uiState.commerces.filter { it.category != "hotel" && it.isActive }.take(6)
+  val hotelsCount = uiState.commerces.count { it.category == "hotel" }
 
   LazyColumn(
     modifier =
@@ -86,7 +95,7 @@ fun HomeScreen(
       Spacer(Modifier.height(10.dp))
 
       val hasFriend = uiState.hasAcceptedFriend || !uiState.requiresAcceptedFriendGate
-      val activeRateStr = String.format(java.util.Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)
+      val activeRateStr = String.format(Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)
 
       // Active Driver Friend Banner
       Surface(
@@ -256,6 +265,31 @@ fun HomeScreen(
 
       Spacer(Modifier.height(14.dp))
 
+      // Section 1: Mobilidade (Corridas com Amigos)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "1. Mobilidade · Corridas",
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          color = UberColors.Black,
+        )
+        Text(
+          text = Brand.Copy.SEE_ALL,
+          style = MaterialTheme.typography.labelLarge,
+          color = UberColors.SecondaryText,
+          modifier =
+            Modifier
+              .clip(RoundedCornerShape(8.dp))
+              .clickable { viewModel.openRidesServicesSection() }
+              .padding(horizontal = 8.dp, vertical = 4.dp)
+              .testTag("home_see_all"),
+        )
+      }
+      Spacer(Modifier.height(8.dp))
+
       // Big grey "Where to?" bar with white "Now" pill
       Row(
         modifier =
@@ -324,37 +358,11 @@ fun HomeScreen(
         }
       }
 
-      Spacer(Modifier.height(26.dp))
-
-      // Suggestions header
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = Brand.Copy.SUGGESTIONS,
-          style = MaterialTheme.typography.titleLarge,
-          color = UberColors.Black,
-        )
-        Text(
-          text = Brand.Copy.SEE_ALL,
-          style = MaterialTheme.typography.labelLarge,
-          color = UberColors.SecondaryText,
-          modifier =
-            Modifier
-              .clip(RoundedCornerShape(8.dp))
-              .clickable { viewModel.selectTab(MainTab.Services) }
-              .padding(horizontal = 8.dp, vertical = 4.dp)
-              .testTag("home_see_all"),
-        )
-      }
-
       Spacer(Modifier.height(14.dp))
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         topSuggestions.forEach { svc ->
           val icon =
@@ -381,7 +389,7 @@ fun HomeScreen(
               modifier =
                 Modifier
                   .fillMaxWidth()
-                  .height(68.dp)
+                  .height(60.dp)
                   .clip(RoundedCornerShape(14.dp))
                   .background(UberColors.SelectedRow),
               contentAlignment = Alignment.Center,
@@ -390,86 +398,184 @@ fun HomeScreen(
                 imageVector = icon,
                 contentDescription = svc.title,
                 tint = UberColors.Black,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(26.dp),
               )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
               text = svc.title,
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp),
               color = UberColors.Black,
             )
           }
         }
       }
 
-      Spacer(Modifier.height(18.dp))
+      Spacer(Modifier.height(22.dp))
 
-      Text(
-        text = "Mytinhos · Tudo em Matinhos",
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = UberColors.Black,
-      )
+      // Section 2: Delivery Matinhos (estilo iFood)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "2. Delivery · Comida e Lojas",
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          color = UberColors.Black,
+        )
+        Text(
+          text = "Abrir catálogo",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+          color = UberColors.FoodRed,
+          modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { viewModel.openCommerceDirectory(CommerceCategoryFilter.All) }
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        )
+      }
       Spacer(Modifier.height(10.dp))
-      val hubRows = listOf(
-        listOf(
-          Triple("Comida", Icons.Filled.Restaurant, "home_hub_food") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Food) },
-          Triple("Bebidas", Icons.Filled.LocalBar, "home_hub_drinks") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Drinks) },
-          Triple("Lojas", Icons.Filled.ShoppingBag, "home_hub_stores") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Stores) },
-        ),
-        listOf(
-          Triple("Mercearias", Icons.Filled.LocalGroceryStore, "home_hub_market") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Market) },
-          Triple("Hotéis", Icons.Filled.Hotel, "home_hub_hotel") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Hotel) },
-          Triple("Sou Lojista", Icons.Filled.Storefront, "home_hub_partner") to { viewModel.openCommerceEntry() },
-        ),
-      )
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        hubRows.forEach { rowItems ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        val deliveryTiles = listOf(
+          Triple("Comida", Icons.Filled.Restaurant, "home_hub_food") to Triple(UberColors.FoodRedSoft, UberColors.FoodRed, CommerceCategoryFilter.Food),
+          Triple("Bebidas", Icons.Filled.LocalBar, "home_hub_drinks") to Triple(UberColors.AmberSoft, UberColors.Black, CommerceCategoryFilter.Drinks),
+          Triple("Mercearias", Icons.Filled.LocalGroceryStore, "home_hub_market") to Triple(UberColors.EcoGreen.copy(alpha = 0.14f), UberColors.EcoGreen, CommerceCategoryFilter.Market),
+          Triple("Lojas", Icons.Filled.ShoppingBag, "home_hub_stores") to Triple(UberColors.HotelIndigoSoft, UberColors.HotelIndigo, CommerceCategoryFilter.Stores),
+        )
+        deliveryTiles.forEach { (meta, styleMeta) ->
+          val (title, icon, tag) = meta
+          val (bgColor, iconColor, filter) = styleMeta
+          Column(
+            modifier =
+              Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  viewModel.openCommerceDirectory(filter)
+                }
+                .testTag(tag),
+            horizontalAlignment = Alignment.CenterHorizontally,
           ) {
-            rowItems.forEach { (meta, onTap) ->
-              val (title, icon, tag) = meta
-              Column(
-                modifier =
-                  Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                      onTap()
-                    }
-                    .testTag(tag),
-                horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                Box(
-                  modifier =
-                    Modifier
-                      .fillMaxWidth()
-                      .height(58.dp)
-                      .clip(RoundedCornerShape(14.dp))
-                      .background(UberColors.SelectedRow),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = UberColors.Black,
-                    modifier = Modifier.size(26.dp),
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(60.dp)
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(bgColor),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = iconColor,
+                modifier = Modifier.size(26.dp),
+              )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+              text = title,
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+              color = UberColors.Black,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+            )
+          }
+        }
+      }
+
+      if (activeDeliveryStores.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          items(activeDeliveryStores, key = { "home_store_" + it.commerceId.ifBlank { it.id } }) { store ->
+            Surface(
+              color = UberColors.White,
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(1.dp, UberColors.Divider),
+              modifier = Modifier
+                .width(156.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { viewModel.openModal(ActiveSheetModal.CommerceStoreDetail(store)) },
+            ) {
+              Column {
+                CommercePhoto(
+                  imageUrl = store.bannerUrl.ifBlank { store.imageUrl },
+                  contentDescription = store.name,
+                  modifier = Modifier.fillMaxWidth().height(74.dp).background(UberColors.FoodRedSoft),
+                  fallback = {
+                    Icon(Icons.Filled.Restaurant, contentDescription = store.name, tint = UberColors.FoodRed, modifier = Modifier.size(26.dp))
+                  },
+                )
+                Column(modifier = Modifier.padding(8.dp)) {
+                  Text(
+                    text = store.name,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    text = "${store.etaMinutes} min · ${if (store.deliveryFeeBrl <= 0.0) "Entrega grátis" else formatBrl(store.deliveryFeeBrl)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UberColors.EcoGreen,
+                    maxLines = 1,
                   )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                  text = title,
-                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp),
-                  color = UberColors.Black,
-                  textAlign = TextAlign.Center,
-                  maxLines = 1,
-                )
               }
             }
           }
+        }
+      }
+
+      Spacer(Modifier.height(20.dp))
+
+      // Section 3: Hospedagem (Hotéis & Pousadas)
+      Text(
+        text = "3. Hospedagem · Hotéis & Pousadas",
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        color = UberColors.Black,
+      )
+      Spacer(Modifier.height(8.dp))
+      Surface(
+        color = UberColors.HotelIndigoSoft,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(16.dp))
+          .clickable {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            viewModel.openCommerceDirectory(CommerceCategoryFilter.Hotel)
+          }
+          .testTag("home_hub_hotel"),
+      ) {
+        Row(
+          modifier = Modifier.padding(14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(UberColors.HotelIndigo),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Filled.Hotel, contentDescription = "Hotéis e Pousadas", tint = UberColors.White, modifier = Modifier.size(26.dp))
+          }
+          Spacer(Modifier.width(12.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Reservar Diárias em Matinhos",
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+              color = UberColors.Black,
+            )
+            Text(
+              text = if (hotelsCount > 0) "$hotelsCount hotel/pousada disponível para reserva direta" else "Veja pousadas e hotéis disponíveis no litoral",
+              style = MaterialTheme.typography.bodySmall,
+              color = UberColors.SecondaryText,
+            )
+          }
+          Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = UberColors.HotelIndigo)
         }
       }
 
@@ -529,7 +635,7 @@ fun HomeScreen(
 
     item {
       val hasFriend = uiState.hasAcceptedFriend || !uiState.requiresAcceptedFriendGate
-      Spacer(Modifier.height(20.dp))
+      Spacer(Modifier.height(18.dp))
       Surface(
         color = UberColors.Black,
         shape = RoundedCornerShape(18.dp),
@@ -544,7 +650,7 @@ fun HomeScreen(
             .testTag("home_uber_one_card"),
       ) {
         Row(
-          modifier = Modifier.padding(20.dp),
+          modifier = Modifier.padding(18.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Column(modifier = Modifier.weight(1f)) {
@@ -558,20 +664,60 @@ fun HomeScreen(
               Spacer(Modifier.width(6.dp))
               Text(
                 text = if (hasFriend) "Corrida Direta com ${activeDriver.name}" else "Adicione 1 Motorista Amigo",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = UberColors.White,
               )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
               text = if (hasFriend) {
-                "${activeDriver.vehicleModel} · Placa ${activeDriver.plate} · R$ ${String.format(java.util.Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)}/km"
+                "${activeDriver.vehicleModel} · Placa ${activeDriver.plate} · R$ ${String.format(Locale("pt", "BR"), "%.2f", activeDriver.pricePerKm)}/km"
               } else {
                 "Vincule um motorista pelo QR Code ou código para liberar corridas."
               },
-              style = MaterialTheme.typography.bodyMedium,
+              style = MaterialTheme.typography.bodySmall,
               color = UberColors.White.copy(alpha = 0.82f),
             )
+          }
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
+      Text(
+        text = "Área de Parceiros (R$ 50/mês)",
+        style = MaterialTheme.typography.labelLarge,
+        color = UberColors.SecondaryText,
+      )
+      Spacer(Modifier.height(8.dp))
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+          color = UberColors.SelectedRow,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { viewModel.openModal(ActiveSheetModal.BecomeDriverCheckout) }
+            .testTag("home_partner_driver"),
+        ) {
+          Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.TwoWheeler, contentDescription = "Sou Motorista", tint = UberColors.Black, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Sou Motorista", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
+          }
+        }
+        Surface(
+          color = UberColors.SelectedRow,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { viewModel.openCommerceEntry() }
+            .testTag("home_hub_partner"),
+        ) {
+          Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Storefront, contentDescription = "Sou Lojista", tint = UberColors.FoodRed, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Sou Lojista / Hotel", style = MaterialTheme.typography.labelLarge, color = UberColors.Black)
           }
         }
       }

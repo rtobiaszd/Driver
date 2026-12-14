@@ -9,9 +9,11 @@ import com.example.components.extractCodeFromQrPayload
 import com.example.data.AppDataSource
 import com.example.data.AppUpdater
 import com.example.data.AvailableAppUpdate
+import com.example.data.CatalogImporter
 import com.example.data.DemoScript
 import com.example.data.DriverPreferences
 import com.example.data.FixtureDataSource
+import com.example.data.ImportedCatalogResult
 import com.example.data.LocationService
 import com.example.data.RideAlertNotifier
 import com.example.data.Routes
@@ -29,6 +31,7 @@ import com.example.firebase.UberFirestoreRepository
 import com.example.service.DriverOnlineService
 import com.example.model.ActiveSheetModal
 import com.example.model.AdminTab
+import com.example.model.AppServiceSection
 import com.example.model.ChatMessage
 import com.example.model.CommerceCategoryFilter
 import com.example.model.CommerceTab
@@ -160,6 +163,7 @@ data class UberUiState(
   val requiresAcceptedFriendGate: Boolean = false,
   val dispatchMode: DispatchMode = DispatchMode.SingleFriend,
   val driverPixRequestNotice: String? = null,
+  val selectedServiceSection: AppServiceSection = AppServiceSection.Delivery,
   val commerceTab: CommerceTab = CommerceTab.Orders,
   val selectedCommerceCategory: CommerceCategoryFilter = CommerceCategoryFilter.All,
   val commerceSearchQuery: String = "",
@@ -170,6 +174,9 @@ data class UberUiState(
   val liveCommerceOrders: List<FirestoreCommerceOrder> = emptyList(),
   val isSavingCommerce: Boolean = false,
   val commerceNotice: String? = null,
+  val isImportingCatalog: Boolean = false,
+  val catalogImportResult: ImportedCatalogResult? = null,
+  val catalogImportError: String? = null,
   val isUserProfileLoaded: Boolean = false,
   val requiresMandatoryClientPhone: Boolean = false,
   val clientPhoneNotice: String? = null,
@@ -1611,8 +1618,24 @@ class UberViewModel @JvmOverloads constructor(
     _uiState.update { it.copy(commerceTab = tab) }
   }
 
+  fun setServiceSection(section: AppServiceSection) {
+    _uiState.update { state ->
+      val nextCat = when (section) {
+        AppServiceSection.Hotels -> CommerceCategoryFilter.Hotel
+        AppServiceSection.Delivery -> if (state.selectedCommerceCategory == CommerceCategoryFilter.Hotel) CommerceCategoryFilter.All else state.selectedCommerceCategory
+        AppServiceSection.Rides -> state.selectedCommerceCategory
+      }
+      state.copy(selectedServiceSection = section, selectedCommerceCategory = nextCat)
+    }
+  }
+
   fun setCommerceCategoryFilter(filter: CommerceCategoryFilter) {
-    _uiState.update { it.copy(selectedCommerceCategory = filter) }
+    _uiState.update {
+      it.copy(
+        selectedCommerceCategory = filter,
+        selectedServiceSection = if (filter == CommerceCategoryFilter.Hotel) AppServiceSection.Hotels else AppServiceSection.Delivery,
+      )
+    }
   }
 
   fun setCommerceSearchQuery(query: String) {
@@ -1627,7 +1650,21 @@ class UberViewModel @JvmOverloads constructor(
         userRole = UserRole.Client,
         ridePhase = RidePhase.None,
         activeTab = MainTab.Services,
+        selectedServiceSection = if (filter == CommerceCategoryFilter.Hotel) AppServiceSection.Hotels else AppServiceSection.Delivery,
         selectedCommerceCategory = filter,
+      )
+    }
+  }
+
+  fun openRidesServicesSection() {
+    hasExplicitRoleSelection = true
+    DriverPreferences.saveAppMode(getApplication(), "passenger")
+    _uiState.update {
+      it.copy(
+        userRole = UserRole.Client,
+        ridePhase = RidePhase.None,
+        activeTab = MainTab.Services,
+        selectedServiceSection = AppServiceSection.Rides,
       )
     }
   }
@@ -1647,6 +1684,8 @@ class UberViewModel @JvmOverloads constructor(
     deliveryFeeBrl: Double,
     etaMinutes: Int,
     isActive: Boolean,
+    imageUrl: String? = null,
+    bannerUrl: String? = null,
   ) {
     if (!_uiState.value.isAuthorizedCommerce) {
       _uiState.update {
@@ -1675,6 +1714,8 @@ class UberViewModel @JvmOverloads constructor(
     val existingProfile = _uiState.value.myCommerceProfile
     val targetCommerceId = existingProfile?.commerceId?.ifBlank { existingProfile.id } ?: uid
     val targetOwnerEmail = existingProfile?.ownerEmail?.ifBlank { normalizedEmail } ?: normalizedEmail
+    val resolvedImageUrl = (imageUrl ?: existingProfile?.imageUrl ?: "").trim().take(65000)
+    val resolvedBannerUrl = (bannerUrl ?: existingProfile?.bannerUrl ?: "").trim().take(65000)
     val commerce = FirestoreCommerce(
       id = targetCommerceId,
       commerceId = targetCommerceId,
@@ -1686,6 +1727,8 @@ class UberViewModel @JvmOverloads constructor(
       address = address.trim(),
       phone = cleanPhone,
       pixKey = pixKey.trim(),
+      imageUrl = resolvedImageUrl,
+      bannerUrl = resolvedBannerUrl,
       deliveryFeeBrl = deliveryFeeBrl.coerceIn(0.0, 200.0),
       etaMinutes = etaMinutes.coerceIn(5, 240),
       rating = existingProfile?.rating ?: 5.0,
@@ -1749,6 +1792,8 @@ class UberViewModel @JvmOverloads constructor(
     description: String,
     priceBrl: Double,
     itemType: String,
+    categoryName: String = "",
+    imageUrl: String = "",
   ) {
     if (!_uiState.value.isAuthorizedCommerce) {
       _uiState.update {
@@ -1781,8 +1826,10 @@ class UberViewModel @JvmOverloads constructor(
       commerceId = targetCommerceId,
       commerceName = storeName,
       itemType = itemType,
+      categoryName = categoryName.trim().ifBlank { defaultCategoryLabel(itemType) }.take(60),
       name = cleanName,
       description = description.trim(),
+      imageUrl = imageUrl.trim().take(65000),
       priceBrl = priceBrl.coerceAtLeast(0.0),
       isAvailable = true,
     )
@@ -1818,6 +1865,235 @@ class UberViewModel @JvmOverloads constructor(
           }
         }
     }
+  }
+
+  fun updateCommerceItemDetails(
+    itemId: String,
+    name: String,
+    description: String,
+    priceBrl: Double,
+    categoryName: String,
+    imageUrl: String,
+  ) {
+    val cleanName = name.trim()
+    if (cleanName.isBlank()) return
+    val cleanCat = categoryName.trim().take(60)
+    val cleanImg = imageUrl.trim().take(65000)
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(
+          allCommerceItems = state.allCommerceItems.map {
+            if (it.id == itemId) {
+              it.copy(
+                name = cleanName,
+                description = description.trim(),
+                priceBrl = priceBrl.coerceAtLeast(0.0),
+                categoryName = cleanCat,
+                imageUrl = cleanImg,
+              )
+            } else {
+              it
+            }
+          },
+          commerceNotice = "✓ Item \"$cleanName\" atualizado!",
+        )
+      }
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSavingCommerce = true) }
+      repo.updateCommerceItem(itemId, cleanName, description.trim(), priceBrl.coerceAtLeast(0.0), cleanCat, cleanImg)
+        .onSuccess {
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              commerceNotice = "✓ Item \"$cleanName\" atualizado!",
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              commerceNotice = err.localizedMessage ?: "Erro ao atualizar item.",
+            )
+          }
+        }
+    }
+  }
+
+  fun importCatalogFromUrl(url: String, sourcePlatform: String) {
+    viewModelScope.launch {
+      _uiState.update {
+        it.copy(
+          isImportingCatalog = true,
+          catalogImportError = null,
+          catalogImportResult = null,
+        )
+      }
+      CatalogImporter.importFromUrl(url, sourcePlatform)
+        .onSuccess { result ->
+          _uiState.update {
+            it.copy(
+              isImportingCatalog = false,
+              catalogImportResult = result,
+              catalogImportError = result.warning,
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isImportingCatalog = false,
+              catalogImportError = err.localizedMessage ?: "Não foi possível importar o link.",
+            )
+          }
+        }
+    }
+  }
+
+  fun parsePastedCatalog(rawText: String, sourcePlatform: String) {
+    val parsed = CatalogImporter.parseRawCatalogInput(rawText, sourcePlatform)
+    _uiState.update {
+      it.copy(
+        isImportingCatalog = false,
+        catalogImportResult = if (parsed.items.isNotEmpty()) parsed else null,
+        catalogImportError = parsed.warning,
+      )
+    }
+  }
+
+  fun toggleImportedItemSelection(tempId: String) {
+    _uiState.update { state ->
+      val current = state.catalogImportResult ?: return@update state
+      state.copy(
+        catalogImportResult = current.copy(
+          items = current.items.map {
+            if (it.tempId == tempId) it.copy(selected = !it.selected) else it
+          },
+        ),
+      )
+    }
+  }
+
+  fun setAllImportedItemsSelected(selected: Boolean) {
+    _uiState.update { state ->
+      val current = state.catalogImportResult ?: return@update state
+      state.copy(
+        catalogImportResult = current.copy(
+          items = current.items.map { it.copy(selected = selected) },
+        ),
+      )
+    }
+  }
+
+  fun clearCatalogImportPreview() {
+    _uiState.update {
+      it.copy(
+        isImportingCatalog = false,
+        catalogImportResult = null,
+        catalogImportError = null,
+      )
+    }
+  }
+
+  fun commitImportedCatalog(itemType: String) {
+    if (!_uiState.value.isAuthorizedCommerce) {
+      _uiState.update { it.copy(commerceNotice = "Plano Lojista de R$ 50/mês necessário.") }
+      return
+    }
+    val myCommerce = _uiState.value.myCommerceProfile
+    if (myCommerce == null) {
+      _uiState.update {
+        it.copy(
+          commerceTab = CommerceTab.Profile,
+          commerceNotice = "Primeiro salve o perfil da sua loja na aba Minha Loja para importar o cardápio.",
+        )
+      }
+      return
+    }
+    val importResult = _uiState.value.catalogImportResult ?: return
+    val selectedItems = importResult.items.filter { it.selected }
+    if (selectedItems.isEmpty()) {
+      _uiState.update { it.copy(catalogImportError = "Selecione pelo menos 1 item para importar.") }
+      return
+    }
+
+    val targetCommerceId = myCommerce.commerceId.ifBlank { myCommerce.id }.ifBlank { userId ?: "local_commerce" }
+    val storeName = myCommerce.name
+    val nowMs = System.currentTimeMillis()
+    val payloadItems = selectedItems.mapIndexed { idx, imp ->
+      FirestoreCommerceItem(
+        id = "imp_${nowMs}_$idx",
+        commerceId = targetCommerceId,
+        commerceName = storeName,
+        itemType = itemType,
+        categoryName = imp.categoryName.ifBlank { defaultCategoryLabel(itemType) }.take(60),
+        name = imp.name.take(100),
+        description = imp.description.take(240),
+        imageUrl = imp.imageUrl.take(65000),
+        priceBrl = imp.priceBrl.coerceAtLeast(0.0),
+        isAvailable = true,
+      )
+    }
+
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(
+          allCommerceItems = payloadItems + state.allCommerceItems,
+          catalogImportResult = null,
+          catalogImportError = null,
+          commerceNotice = "✓ ${payloadItems.size} item(ns) importado(s) do ${importResult.sourceLabel}!",
+        )
+      }
+      return
+    }
+
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSavingCommerce = true, catalogImportError = null) }
+      // If store didn't have logo/banner yet and import found one, enrich store profile automatically
+      val importedBanner = importResult.storeBannerUrl
+      val importedLogo = importResult.storeLogoUrl
+      if ((myCommerce.bannerUrl.isBlank() && importedBanner.isNotBlank()) ||
+        (myCommerce.imageUrl.isBlank() && importedLogo.isNotBlank())
+      ) {
+        val enrichedStore = myCommerce.copy(
+          imageUrl = myCommerce.imageUrl.ifBlank { importedLogo },
+          bannerUrl = myCommerce.bannerUrl.ifBlank { importedBanner },
+        )
+        repo.saveCommerceProfile(enrichedStore)
+      }
+
+      repo.addCommerceItemsBatch(payloadItems)
+        .onSuccess {
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              catalogImportResult = null,
+              catalogImportError = null,
+              commerceNotice = "✓ ${payloadItems.size} item(ns) importado(s) para o catálogo!",
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              catalogImportError = err.localizedMessage ?: "Erro ao salvar itens importados.",
+            )
+          }
+        }
+    }
+  }
+
+  private fun defaultCategoryLabel(itemType: String): String = when (itemType) {
+    "drink" -> "Bebidas"
+    "grocery" -> "Mercearia"
+    "room" -> "Quartos & Suítes"
+    "service" -> "Produtos"
+    else -> "Destaques"
   }
 
   fun toggleCommerceItemAvailability(itemId: String, available: Boolean) {

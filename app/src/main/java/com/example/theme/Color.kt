@@ -16,6 +16,13 @@ object UberColors {
   val ChipBorder = Color(0xFFE2E2E2)
   val SubtleGrey = Color(0xFFB0B0B0)
 
+  // Service & delivery accents
+  val FoodRed = Color(0xFFEA1D2C)
+  val FoodRedSoft = Color(0xFFFFECEE)
+  val HotelIndigo = Color(0xFF3949AB)
+  val HotelIndigoSoft = Color(0xFFEEF0FA)
+  val AmberSoft = Color(0xFFFFF8E1)
+
   // Map colors (mutedStandard light theme)
   val MapLand = Color(0xFFF6F6F4)
   val MapWater = Color(0xFFD9E8F6)

@@ -3,6 +3,9 @@ package com.example.features.commerce
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,15 +27,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -44,10 +53,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +68,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.components.CommercePhoto
 import com.example.components.PaymentIntermediaryNotice
+import com.example.data.ImagePickerUtils
+import com.example.firebase.FirestoreCommerceItem
 import com.example.firebase.FirestoreCommerceOrder
 import com.example.model.CommerceTab
 import com.example.model.UserRole
@@ -65,6 +79,7 @@ import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
 import com.example.viewmodel.UberViewModel
 import java.net.URLEncoder
+import kotlinx.coroutines.launch
 
 fun commerceOrderStatusLabel(status: String): String = when (status) {
   "pending" -> "Pendente"
@@ -256,6 +271,8 @@ private fun CommerceOrdersTab(
                   deliveryFeeBrl = store.deliveryFeeBrl,
                   etaMinutes = store.etaMinutes,
                   isActive = active,
+                  imageUrl = store.imageUrl,
+                  bannerUrl = store.bannerUrl,
                 )
               },
               modifier = Modifier.testTag("commerce_open_switch"),
@@ -298,7 +315,7 @@ private fun CommerceOrdersTab(
             Text("Nenhum pedido ou reserva recebido ainda", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(
-              "Adicione pratos, produtos ou quartos na aba Catálogo para aparecer para os clientes de Matinhos.",
+              "Adicione pratos com fotos ou importe do iFood/99Food na aba Catálogo.",
               style = MaterialTheme.typography.bodySmall,
               color = UberColors.SecondaryText,
             )
@@ -370,7 +387,7 @@ private fun CommerceOrderManagementCard(
 
       Spacer(Modifier.height(8.dp))
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("${order.paymentMethod}", style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+        Text(order.paymentMethod, style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
         Text(formatBrl(order.totalBrl), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = UberColors.EcoGreen)
       }
 
@@ -429,6 +446,8 @@ private fun CommerceCatalogTab(
   uiState: UberUiState,
   viewModel: UberViewModel,
 ) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val category = uiState.myCommerceProfile?.category ?: "food"
   val defaultType = when (category) {
     "hotel" -> "room"
@@ -437,9 +456,34 @@ private fun CommerceCatalogTab(
     "service" -> "service"
     else -> "menu"
   }
+  val suggestedSections = remember(category) {
+    when (category) {
+      "hotel" -> listOf("Suítes", "Quartos", "Chalés", "Pacotes")
+      "drinks" -> listOf("Cervejas", "Refrigerantes", "Água & Sucos", "Combos", "Destilados")
+      "market" -> listOf("Bebidas", "Mercearia", "Hortifruti", "Padaria", "Limpeza")
+      "service" -> listOf("Destaques", "Novidades", "Promoções", "Acessórios")
+      else -> listOf("Lanches", "Porções", "Combos", "Bebidas", "Sobremesas")
+    }
+  }
+
+  var showImporter by remember { mutableStateOf(false) }
   var itemName by remember { mutableStateOf("") }
   var itemDesc by remember { mutableStateOf("") }
   var itemPriceStr by remember { mutableStateOf("") }
+  var itemSection by remember(suggestedSections) { mutableStateOf(suggestedSections.first()) }
+  var itemImageUrl by remember { mutableStateOf("") }
+  var editingItem by remember { mutableStateOf<FirestoreCommerceItem?>(null) }
+
+  val itemPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) {
+      scope.launch {
+        val compressed = ImagePickerUtils.uriToCompressedDataUri(context, uri, maxDimensionPx = 360)
+        if (compressed != null) {
+          itemImageUrl = compressed
+        }
+      }
+    }
+  }
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -447,75 +491,34 @@ private fun CommerceCatalogTab(
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     item {
-      Text(
-        text = when (category) {
-          "hotel" -> "Quartos & Diárias"
-          "drinks" -> "Cardápio de Bebidas"
-          "market" -> "Produtos da Mercearia"
-          "service" -> "Produtos da Loja"
-          else -> "Cardápio & Itens"
-        },
-        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-      )
-      Spacer(Modifier.height(8.dp))
-
-      Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp)) {
-          Text(
-            text = if (category == "hotel") "Adicionar Quarto / Suite" else "Adicionar Item",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          )
-          Spacer(Modifier.height(8.dp))
-          OutlinedTextField(
-            value = itemName,
-            onValueChange = { itemName = it },
-            label = { Text(if (category == "hotel") "Nome do quarto (ex: Suíte Casal Vista Mar)" else "Nome (ex: X-Tudo Artesanal)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("commerce_item_name_input"),
-          )
-          Spacer(Modifier.height(8.dp))
-          OutlinedTextField(
-            value = itemDesc,
-            onValueChange = { itemDesc = it },
-            label = { Text("Descrição") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
-          Spacer(Modifier.height(8.dp))
-          OutlinedTextField(
-            value = itemPriceStr,
-            onValueChange = { itemPriceStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
-            label = { Text(if (category == "hotel") "Valor da diária (R$)" else "Preço (R$)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("commerce_item_price_input"),
-          )
-          Spacer(Modifier.height(10.dp))
-          Button(
-            onClick = {
-              val price = itemPriceStr.toDoubleOrNull() ?: 0.0
-              viewModel.addCommerceItem(itemName, itemDesc, price, defaultType)
-              if (itemName.isNotBlank()) {
-                itemName = ""
-                itemDesc = ""
-                itemPriceStr = ""
-              }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("commerce_add_item_button"),
-          ) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Publicar no Catálogo")
-          }
-        }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = when (category) {
+            "hotel" -> "Quartos & Diárias"
+            "drinks" -> "Cardápio de Bebidas"
+            "market" -> "Produtos da Mercearia"
+            "service" -> "Produtos da Loja"
+            else -> "Cardápio & Itens"
+          },
+          style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        )
+        Text(
+          text = "${uiState.myCommerceItems.size} item(ns)",
+          style = MaterialTheme.typography.labelLarge,
+          color = UberColors.SecondaryText,
+        )
       }
+
       if (uiState.myCommerceProfile == null) {
+        Spacer(Modifier.height(8.dp))
         Surface(
           color = UberColors.EcoGreen.copy(alpha = 0.14f),
           shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+          modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -533,6 +536,202 @@ private fun CommerceCatalogTab(
           }
         }
       }
+
+      if (category != "hotel") {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+          color = UberColors.FoodRedSoft,
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, UberColors.FoodRed.copy(alpha = 0.25f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { showImporter = !showImporter }
+            .testTag("commerce_open_importer_button"),
+        ) {
+          Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Box(
+              modifier = Modifier.size(40.dp).clip(CircleShape).background(UberColors.FoodRed),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(Icons.Filled.CloudDownload, contentDescription = null, tint = UberColors.White, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Importar do iFood ou 99Food",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = UberColors.Black,
+              )
+              Text(
+                text = "Importe via link, texto ou JSON com fotos e preços",
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.SecondaryText,
+              )
+            }
+            Text(
+              text = if (showImporter) "Fechar" else "Importar",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+              color = UberColors.FoodRed,
+            )
+          }
+        }
+      }
+
+      if (showImporter) {
+        Spacer(Modifier.height(10.dp))
+        CatalogImportPanel(
+          uiState = uiState,
+          viewModel = viewModel,
+          defaultItemType = defaultType,
+          onDismiss = { showImporter = false },
+        )
+      }
+
+      Spacer(Modifier.height(10.dp))
+
+      Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp)) {
+          Text(
+            text = if (category == "hotel") "Adicionar Quarto / Suíte" else "Adicionar Item com Foto",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          )
+          Spacer(Modifier.height(8.dp))
+
+          // Photo preview + gallery picker + URL field
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            CommercePhoto(
+              imageUrl = itemImageUrl,
+              contentDescription = "Prévia do item",
+              modifier = Modifier.size(70.dp).clip(RoundedCornerShape(12.dp)).background(UberColors.White),
+              fallback = {
+                Icon(Icons.Filled.Fastfood, contentDescription = null, tint = UberColors.SubtleGrey, modifier = Modifier.size(28.dp))
+              },
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              OutlinedButton(
+                onClick = {
+                  itemPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("commerce_pick_item_photo_button"),
+              ) {
+                Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (itemImageUrl.isBlank()) "Escolher Foto" else "Trocar Foto", color = UberColors.Black)
+              }
+              if (itemImageUrl.isNotBlank()) {
+                TextButton(
+                  onClick = { itemImageUrl = "" },
+                  contentPadding = PaddingValues(0.dp),
+                ) {
+                  Text("Remover foto", color = UberColors.ErrorRed, style = MaterialTheme.typography.labelSmall)
+                }
+              }
+            }
+          }
+          Spacer(Modifier.height(6.dp))
+          OutlinedTextField(
+            value = if (itemImageUrl.startsWith("data:image")) "" else itemImageUrl,
+            onValueChange = { itemImageUrl = it },
+            label = { Text("Ou URL da foto (https://...)") },
+            placeholder = { Text("Opcional se já escolheu da galeria") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("commerce_item_image_url_input"),
+          )
+
+          Spacer(Modifier.height(8.dp))
+          Text("Seção do cardápio", style = MaterialTheme.typography.labelMedium, color = UberColors.SecondaryText)
+          Spacer(Modifier.height(4.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            suggestedSections.forEach { sec ->
+              val selected = itemSection == sec
+              Surface(
+                color = if (selected) UberColors.Black else UberColors.White,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { itemSection = sec },
+              ) {
+                Text(
+                  text = sec,
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                  color = if (selected) UberColors.White else UberColors.Black,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+              }
+            }
+          }
+          Spacer(Modifier.height(6.dp))
+          OutlinedTextField(
+            value = itemSection,
+            onValueChange = { itemSection = it },
+            label = { Text("Categoria / Seção (ex: Lanches)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("commerce_item_section_input"),
+          )
+          Spacer(Modifier.height(8.dp))
+          OutlinedTextField(
+            value = itemName,
+            onValueChange = { itemName = it },
+            label = { Text(if (category == "hotel") "Nome do quarto (ex: Suíte Casal Vista Mar)" else "Nome (ex: X-Tudo Artesanal)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("commerce_item_name_input"),
+          )
+          Spacer(Modifier.height(8.dp))
+          OutlinedTextField(
+            value = itemDesc,
+            onValueChange = { itemDesc = it },
+            label = { Text("Descrição e ingredientes") },
+            maxLines = 3,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          Spacer(Modifier.height(8.dp))
+          OutlinedTextField(
+            value = itemPriceStr,
+            onValueChange = { itemPriceStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
+            label = { Text(if (category == "hotel") "Valor da diária (R$)" else "Preço (R$)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("commerce_item_price_input"),
+          )
+          Spacer(Modifier.height(10.dp))
+          Button(
+            onClick = {
+              val price = itemPriceStr.toDoubleOrNull() ?: 0.0
+              viewModel.addCommerceItem(
+                name = itemName,
+                description = itemDesc,
+                priceBrl = price,
+                itemType = defaultType,
+                categoryName = itemSection,
+                imageUrl = itemImageUrl,
+              )
+              if (itemName.isNotBlank()) {
+                itemName = ""
+                itemDesc = ""
+                itemPriceStr = ""
+                itemImageUrl = ""
+              }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("commerce_add_item_button"),
+          ) {
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Publicar no Catálogo")
+          }
+        }
+      }
       Spacer(Modifier.height(8.dp))
     }
 
@@ -541,12 +740,27 @@ private fun CommerceCatalogTab(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        CommercePhoto(
+          imageUrl = item.imageUrl,
+          contentDescription = item.name,
+          modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(UberColors.SelectedRow),
+          fallback = {
+            Icon(Icons.Filled.Fastfood, contentDescription = null, tint = UberColors.SecondaryText, modifier = Modifier.size(24.dp))
+          },
+        )
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
+          if (item.categoryName.isNotBlank()) {
+            Text(item.categoryName, style = MaterialTheme.typography.labelSmall, color = UberColors.FoodRed)
+          }
           Text(item.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
           if (item.description.isNotBlank()) {
-            Text(item.description, style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+            Text(item.description, style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText, maxLines = 2)
           }
           Text(formatBrl(item.priceBrl), style = MaterialTheme.typography.labelLarge, color = UberColors.EcoGreen)
+        }
+        IconButton(onClick = { editingItem = item }) {
+          Icon(Icons.Filled.Edit, contentDescription = "Editar ${item.name}", tint = UberColors.UberBlue)
         }
         Switch(
           checked = item.isAvailable,
@@ -559,6 +773,89 @@ private fun CommerceCatalogTab(
       HorizontalDivider(color = UberColors.Divider)
     }
   }
+
+  val targetEdit = editingItem
+  if (targetEdit != null) {
+    EditCatalogItemDialog(
+      item = targetEdit,
+      onDismiss = { editingItem = null },
+      onSave = { name, desc, price, cat, img ->
+        viewModel.updateCommerceItemDetails(targetEdit.id, name, desc, price, cat, img)
+        editingItem = null
+      },
+    )
+  }
+}
+
+@Composable
+private fun EditCatalogItemDialog(
+  item: FirestoreCommerceItem,
+  onDismiss: () -> Unit,
+  onSave: (String, String, Double, String, String) -> Unit,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var name by remember(item.id) { mutableStateOf(item.name) }
+  var desc by remember(item.id) { mutableStateOf(item.description) }
+  var priceStr by remember(item.id) { mutableStateOf(item.priceBrl.toString()) }
+  var section by remember(item.id) { mutableStateOf(item.categoryName) }
+  var imageUrl by remember(item.id) { mutableStateOf(item.imageUrl) }
+
+  val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) {
+      scope.launch {
+        ImagePickerUtils.uriToCompressedDataUri(context, uri, 360)?.let { imageUrl = it }
+      }
+    }
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    containerColor = UberColors.White,
+    title = { Text("Editar Item", fontWeight = FontWeight.Bold) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          CommercePhoto(
+            imageUrl = imageUrl,
+            contentDescription = name,
+            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(UberColors.SelectedRow),
+            fallback = { Icon(Icons.Filled.Fastfood, contentDescription = null, tint = UberColors.SecondaryText) },
+          )
+          OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+            Text("Foto da Galeria", color = UberColors.Black)
+          }
+        }
+        OutlinedTextField(
+          value = if (imageUrl.startsWith("data:image")) "" else imageUrl,
+          onValueChange = { imageUrl = it },
+          label = { Text("URL da foto (https://...)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(value = section, onValueChange = { section = it }, label = { Text("Seção") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Descrição") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+          value = priceStr,
+          onValueChange = { priceStr = it.filter { c -> c.isDigit() || c == '.' } },
+          label = { Text("Preço (R$)") },
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = { onSave(name, desc, priceStr.toDoubleOrNull() ?: item.priceBrl, section, imageUrl) },
+        colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+      ) { Text("Salvar") }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancelar", color = UberColors.Black) }
+    },
+  )
 }
 
 @Composable
@@ -567,6 +864,8 @@ private fun CommerceProfileTab(
   viewModel: UberViewModel,
   onSignOutClick: () -> Unit,
 ) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val existing = uiState.myCommerceProfile
   val prefillPhone = uiState.authorizedCommerceRecord?.phone?.ifBlank { uiState.rider.phone } ?: uiState.rider.phone
   var category by remember(existing) { mutableStateOf(existing?.category ?: "food") }
@@ -578,6 +877,23 @@ private fun CommerceProfileTab(
   var deliveryFeeStr by remember(existing) { mutableStateOf((existing?.deliveryFeeBrl ?: 5.0).toString()) }
   var etaStr by remember(existing) { mutableStateOf((existing?.etaMinutes ?: 30).toString()) }
   var description by remember(existing) { mutableStateOf(existing?.description ?: "") }
+  var logoUrl by remember(existing) { mutableStateOf(existing?.imageUrl ?: "") }
+  var bannerUrl by remember(existing) { mutableStateOf(existing?.bannerUrl ?: "") }
+
+  val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) {
+      scope.launch {
+        ImagePickerUtils.uriToCompressedDataUri(context, uri, 260)?.let { logoUrl = it }
+      }
+    }
+  }
+  val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) {
+      scope.launch {
+        ImagePickerUtils.uriToCompressedDataUri(context, uri, 420)?.let { bannerUrl = it }
+      }
+    }
+  }
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -586,7 +902,7 @@ private fun CommerceProfileTab(
   ) {
     item {
       Text(
-        text = if (existing == null) "Publicar Loja no Mytinhos" else "Dados do Estabelecimento",
+        text = if (existing == null) "Publicar Loja no Mytinhos" else "Dados & Fotos da Loja",
         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
       )
       if (existing == null) {
@@ -597,14 +913,82 @@ private fun CommerceProfileTab(
           modifier = Modifier.fillMaxWidth().testTag("commerce_profile_step1_banner"),
         ) {
           Text(
-            text = "Passo 1: Preencha o nome da sua loja e WhatsApp abaixo e toque em \"Salvar e Publicar Loja\" para aparecer na hora para os clientes!",
+            text = "Passo 1: Preencha o nome, adicione logo/capa e WhatsApp abaixo e toque em \"Salvar e Publicar Loja\" para aparecer no estilo iFood!",
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = UberColors.Black,
             modifier = Modifier.padding(12.dp),
           )
         }
       }
-      Spacer(Modifier.height(6.dp))
+      Spacer(Modifier.height(10.dp))
+
+      // Visual Store Cover & Logo Preview + Pickers
+      Surface(
+        color = UberColors.SelectedRow,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+          Box(modifier = Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(UberColors.Divider)) {
+            CommercePhoto(
+              imageUrl = bannerUrl,
+              contentDescription = "Capa da loja",
+              modifier = Modifier.fillMaxSize(),
+              fallback = {
+                Text("Capa da loja / hotel", style = MaterialTheme.typography.labelMedium, color = UberColors.SecondaryText)
+              },
+            )
+            CommercePhoto(
+              imageUrl = logoUrl,
+              contentDescription = "Logo da loja",
+              modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp)
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(UberColors.White),
+              fallback = {
+                Icon(Icons.Filled.Storefront, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(26.dp))
+              },
+            )
+          }
+          Spacer(Modifier.height(8.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+              onClick = { logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("commerce_pick_logo_button"),
+            ) {
+              Text(if (logoUrl.isBlank()) "Foto Logo" else "Trocar Logo", color = UberColors.Black)
+            }
+            OutlinedButton(
+              onClick = { bannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("commerce_pick_banner_button"),
+            ) {
+              Text(if (bannerUrl.isBlank()) "Foto Capa" else "Trocar Capa", color = UberColors.Black)
+            }
+          }
+          Spacer(Modifier.height(6.dp))
+          OutlinedTextField(
+            value = if (logoUrl.startsWith("data:image")) "" else logoUrl,
+            onValueChange = { logoUrl = it },
+            label = { Text("Ou URL da logo (https://...)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          Spacer(Modifier.height(6.dp))
+          OutlinedTextField(
+            value = if (bannerUrl.startsWith("data:image")) "" else bannerUrl,
+            onValueChange = { bannerUrl = it },
+            label = { Text("Ou URL da capa (https://...)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      }
+
+      Spacer(Modifier.height(10.dp))
 
       Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("food" to "Comida", "drinks" to "Bebidas", "market" to "Mercearia", "service" to "Loja", "hotel" to "Hotel / Pousada").forEach { (key, label) ->
@@ -678,6 +1062,8 @@ private fun CommerceProfileTab(
             deliveryFeeBrl = deliveryFeeStr.toDoubleOrNull() ?: 5.0,
             etaMinutes = etaStr.toIntOrNull() ?: 30,
             isActive = existing?.isActive ?: true,
+            imageUrl = logoUrl,
+            bannerUrl = bannerUrl,
           )
         },
         enabled = !uiState.isSavingCommerce,
