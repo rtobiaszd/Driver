@@ -18,6 +18,15 @@ object DriverPreferences {
   private const val KEY_APK_DOWNLOAD_URL = "driver_apk_download_url"
   private const val KEY_HIDE_DRIVER_EARNINGS = "driver_hide_earnings"
   private const val KEY_DRIVER_PLAN_EXPIRES_AT = "driver_plan_expires_at"
+  private const val KEY_LAST_INSTALLED_UPDATE_SHA = "last_installed_update_sha"
+
+  fun getLastInstalledUpdateSha(context: Context): String {
+    return getPrefs(context).getString(KEY_LAST_INSTALLED_UPDATE_SHA, "") ?: ""
+  }
+
+  fun setLastInstalledUpdateSha(context: Context, sha: String) {
+    getPrefs(context).edit().putString(KEY_LAST_INSTALLED_UPDATE_SHA, sha.trim()).apply()
+  }
 
   fun getDriverPlanExpiresAt(context: Context): Long {
     return getPrefs(context).getLong(KEY_DRIVER_PLAN_EXPIRES_AT, 0L)

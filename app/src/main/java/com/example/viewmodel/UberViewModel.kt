@@ -17,6 +17,9 @@ import com.example.data.RideAlertNotifier
 import com.example.data.Routes
 import com.example.firebase.FirestoreAppRelease
 import com.example.firebase.FirestoreAuthorizedDriver
+import com.example.firebase.FirestoreCommerce
+import com.example.firebase.FirestoreCommerceItem
+import com.example.firebase.FirestoreCommerceOrder
 import com.example.firebase.FirestoreDriver
 import com.example.firebase.FirestoreFriendship
 import com.example.firebase.FirestoreRide
@@ -24,6 +27,8 @@ import com.example.firebase.UberFirestoreRepository
 import com.example.service.DriverOnlineService
 import com.example.model.ActiveSheetModal
 import com.example.model.ChatMessage
+import com.example.model.CommerceCategoryFilter
+import com.example.model.CommerceTab
 import com.example.model.ContactPerson
 import com.example.model.DispatchMode
 import com.example.model.DriverInfo
@@ -141,6 +146,16 @@ data class UberUiState(
   val requiresAcceptedFriendGate: Boolean = false,
   val dispatchMode: DispatchMode = DispatchMode.SingleFriend,
   val driverPixRequestNotice: String? = null,
+  val commerceTab: CommerceTab = CommerceTab.Orders,
+  val selectedCommerceCategory: CommerceCategoryFilter = CommerceCategoryFilter.All,
+  val commerceSearchQuery: String = "",
+  val commerces: List<FirestoreCommerce> = emptyList(),
+  val allCommerceItems: List<FirestoreCommerceItem> = emptyList(),
+  val myCommerceProfile: FirestoreCommerce? = null,
+  val liveCustomerOrders: List<FirestoreCommerceOrder> = emptyList(),
+  val liveCommerceOrders: List<FirestoreCommerceOrder> = emptyList(),
+  val isSavingCommerce: Boolean = false,
+  val commerceNotice: String? = null,
 ) {
   val selectedProduct: RideProduct
     get() = products.firstOrNull { it.id == selectedProductId } ?: products.first()
@@ -185,6 +200,33 @@ data class UberUiState(
 
   val recentPlaces: List<Place>
     get() = places.filter { it.isRecent }
+
+  val myCommerceItems: List<FirestoreCommerceItem>
+    get() {
+      val myId = currentUserId ?: myCommerceProfile?.commerceId
+      if (myId.isNullOrBlank()) return emptyList()
+      return allCommerceItems.filter { it.commerceId == myId }
+    }
+
+  val filteredCommerces: List<FirestoreCommerce>
+    get() {
+      val q = commerceSearchQuery.trim()
+      return commerces.filter { store ->
+        val matchesCategory =
+          selectedCommerceCategory == CommerceCategoryFilter.All ||
+            store.category == selectedCommerceCategory.key
+        val matchesQuery =
+          q.isEmpty() ||
+            store.name.contains(q, ignoreCase = true) ||
+            store.neighborhood.contains(q, ignoreCase = true) ||
+            store.description.contains(q, ignoreCase = true)
+        matchesCategory && matchesQuery
+      }
+    }
+
+  fun itemsForCommerce(commerceId: String): List<FirestoreCommerceItem> {
+    return allCommerceItems.filter { it.commerceId == commerceId && it.isAvailable }
+  }
 }
 
 class UberViewModel @JvmOverloads constructor(
@@ -211,10 +253,10 @@ class UberViewModel @JvmOverloads constructor(
     if (repository != null) isPlanActive else (isPlanActive || initialPreLoginRole == "driver")
 
   private val initialRole =
-    if ((repository == null && initialPreLoginRole == "driver") || (isPlanActive && savedMode == "driver")) {
-      UserRole.DriverAdmin
-    } else {
-      UserRole.Client
+    when {
+      (repository == null && initialPreLoginRole == "driver") || (isPlanActive && savedMode == "driver") -> UserRole.DriverAdmin
+      (repository == null && initialPreLoginRole == "commerce") || savedMode == "commerce" -> UserRole.CommerceAdmin
+      else -> UserRole.Client
     }
 
   private val _uiState =
@@ -264,6 +306,10 @@ class UberViewModel @JvmOverloads constructor(
   private var driverRidesJob: Job? = null
   private var passengerRidesJob: Job? = null
   private var appReleaseJob: Job? = null
+  private var commercesJob: Job? = null
+  private var commerceItemsJob: Job? = null
+  private var customerOrdersJob: Job? = null
+  private var commerceOrdersJob: Job? = null
 
   private var isAppInForeground: Boolean = true
   private val alertedPendingRideIds = mutableSetOf<String>()
@@ -324,8 +370,11 @@ class UberViewModel @JvmOverloads constructor(
           val canBeDriver = _uiState.value.isAuthorizedDriver
           _uiState.update { state ->
             val nextRole =
-              if (canBeDriver && (savedMode == "driver" || profile.role == "driver")) UserRole.DriverAdmin
-              else UserRole.Client
+              when {
+                canBeDriver && (savedMode == "driver" || profile.role == "driver") -> UserRole.DriverAdmin
+                savedMode == "commerce" || profile.role == "commerce" -> UserRole.CommerceAdmin
+                else -> UserRole.Client
+              }
             state.copy(
               rider = state.rider.copy(id = uid, name = resolvedName, phone = profile.phone, email = normalizedEmail),
               userRole = nextRole,
@@ -483,6 +532,40 @@ class UberViewModel @JvmOverloads constructor(
         if (config != null) {
           checkForAppUpdate(manual = false)
         }
+      }
+    }
+
+    commercesJob?.cancel()
+    commercesJob = viewModelScope.launch {
+      repo.observeAllCommerces().collect { list ->
+        val mine = list.firstOrNull { it.commerceId == uid || it.id == uid }
+        _uiState.update {
+          it.copy(
+            commerces = list,
+            myCommerceProfile = mine ?: it.myCommerceProfile,
+          )
+        }
+      }
+    }
+
+    commerceItemsJob?.cancel()
+    commerceItemsJob = viewModelScope.launch {
+      repo.observeAllCommerceItems().collect { items ->
+        _uiState.update { it.copy(allCommerceItems = items) }
+      }
+    }
+
+    customerOrdersJob?.cancel()
+    customerOrdersJob = viewModelScope.launch {
+      repo.observeOrdersForCustomer(uid).collect { orders ->
+        _uiState.update { it.copy(liveCustomerOrders = orders) }
+      }
+    }
+
+    commerceOrdersJob?.cancel()
+    commerceOrdersJob = viewModelScope.launch {
+      repo.observeOrdersForCommerce(uid).collect { orders ->
+        _uiState.update { it.copy(liveCommerceOrders = orders) }
       }
     }
 
@@ -678,26 +761,16 @@ class UberViewModel @JvmOverloads constructor(
       } else {
         _uiState.update { it.copy(isCheckingUpdate = true) }
       }
-      val release = AppUpdater.checkLatestUpdate(_uiState.value.appReleaseConfig)
+      val release = AppUpdater.checkLatestUpdate(
+        firebaseRelease = _uiState.value.appReleaseConfig,
+        context = getApplication(),
+      )
       if (release != null) {
-        val shouldAutoStart =
-          release.autoDownload &&
-            !manual &&
-            _uiState.value.autoUpdateTriggeredVersion != release.versionCode
-        val downloadStarted = if (shouldAutoStart) {
-          AppUpdater.startUpdateDownload(getApplication(), release)
-        } else false
         _uiState.update {
           it.copy(
             isCheckingUpdate = false,
             availableAppUpdate = release,
-            autoUpdateTriggeredVersion = if (shouldAutoStart) release.versionCode else it.autoUpdateTriggeredVersion,
-            updateStatusNotice =
-              if (downloadStarted) {
-                "Nova versão v${release.versionName} (${release.sourceLabel}) detectada — Download iniciado automaticamente!"
-              } else {
-                "Nova versão disponível: v${release.versionName} (${release.sourceLabel})"
-              },
+            updateStatusNotice = if (manual) "Nova atualização v${release.versionName} disponível." else it.updateStatusNotice,
           )
         }
       } else {
@@ -705,7 +778,7 @@ class UberViewModel @JvmOverloads constructor(
           it.copy(
             isCheckingUpdate = false,
             availableAppUpdate = null,
-            updateStatusNotice = if (manual) "Aplicativo atualizado (v${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE})." else it.updateStatusNotice,
+            updateStatusNotice = if (manual) "Seu aplicativo já está atualizado (v${BuildConfig.VERSION_NAME})." else it.updateStatusNotice,
           )
         }
       }
@@ -718,9 +791,10 @@ class UberViewModel @JvmOverloads constructor(
     _uiState.update {
       it.copy(
         autoUpdateTriggeredVersion = update.versionCode,
+        availableAppUpdate = null,
         updateStatusNotice =
           if (ok) "Baixando atualização v${update.versionName}. Acompanhe na barra de notificações e toque para instalar."
-          else "Link da atualização inválido: verifique a URL publicada.",
+          else "Não foi possível iniciar o download da atualização.",
       )
     }
   }
@@ -737,8 +811,8 @@ class UberViewModel @JvmOverloads constructor(
     if (!_uiState.value.isSuperAdmin) return
     val currentRemoteCode = _uiState.value.appReleaseConfig?.versionCode ?: 0
     val nextCode = maxOf(BuildConfig.VERSION_CODE + 1, currentRemoteCode + 1)
-    val nextName = "1.$nextCode"
-    val defaultNotes = if (customNotes.isNotBlank()) customNotes else "Nova versão do Ubertinho atualizada no GitHub (${AppUpdater.DEFAULT_GIT_REPO})."
+    val nextName = "$nextCode.0"
+    val defaultNotes = if (customNotes.isNotBlank()) customNotes else "Nova versão do Ubertinho pronta para atualizar."
 
     publishAppReleaseConfig(
       versionCode = nextCode,
@@ -746,24 +820,24 @@ class UberViewModel @JvmOverloads constructor(
       apkUrl = AppUpdater.DEFAULT_APK_RAW_URL,
       gitRepo = AppUpdater.DEFAULT_GIT_REPO,
       releaseNotes = defaultNotes,
-      autoUpdateEnabled = true,
+      autoUpdateEnabled = false,
     )
   }
 
   fun publishAppReleaseConfig(
     versionCode: Int = (_uiState.value.appReleaseConfig?.versionCode ?: BuildConfig.VERSION_CODE) + 1,
-    versionName: String = "1.$versionCode",
+    versionName: String = "$versionCode.0",
     apkUrl: String = AppUpdater.DEFAULT_APK_RAW_URL,
     gitRepo: String = AppUpdater.DEFAULT_GIT_REPO,
-    releaseNotes: String = "Nova versão publicada no GitHub (${AppUpdater.DEFAULT_GIT_REPO}).",
-    autoUpdateEnabled: Boolean = true,
+    releaseNotes: String = "Nova versão do Ubertinho pronta para atualizar.",
+    autoUpdateEnabled: Boolean = false,
   ) {
     if (!_uiState.value.isSuperAdmin) return
     val nextCode = maxOf(versionCode, 1)
-    val nextName = versionName.ifBlank { "1.$nextCode" }
+    val nextName = versionName.ifBlank { "$nextCode.0" }
     val finalApkUrl = apkUrl.ifBlank { AppUpdater.DEFAULT_APK_RAW_URL }
     val finalRepo = gitRepo.ifBlank { AppUpdater.DEFAULT_GIT_REPO }
-    val finalNotes = releaseNotes.ifBlank { "Nova versão publicada no GitHub ($finalRepo)." }
+    val finalNotes = releaseNotes.ifBlank { "Nova versão do Ubertinho pronta para atualizar." }
 
     val newRelease = FirestoreAppRelease(
       id = "latest",
@@ -780,7 +854,7 @@ class UberViewModel @JvmOverloads constructor(
       it.copy(
         appReleaseConfig = newRelease,
         isSavingAppRelease = false,
-        updateStatusNotice = "✓ Nova versão v$nextName (build $nextCode) publicada com sucesso! Vinculada ao GitHub $finalRepo — todos os clientes e motoristas receberão o aviso de atualização.",
+        updateStatusNotice = "✓ Nova versão v$nextName publicada! Clientes e motoristas já podem atualizar.",
       )
     }
 
@@ -799,7 +873,7 @@ class UberViewModel @JvmOverloads constructor(
         _uiState.update {
           it.copy(
             isSavingAppRelease = false,
-            updateStatusNotice = "✓ Nova versão v$nextName (build $nextCode) publicada na nuvem! Vinculada ao GitHub $finalRepo — todos os clientes e motoristas receberão a atualização.",
+            updateStatusNotice = "✓ Nova versão v$nextName publicada! Clientes e motoristas já podem atualizar.",
           )
         }
         checkForAppUpdate(manual = false)
@@ -807,7 +881,7 @@ class UberViewModel @JvmOverloads constructor(
         _uiState.update {
           it.copy(
             isSavingAppRelease = false,
-            updateStatusNotice = err.localizedMessage ?: "Erro ao publicar atualização no Firebase.",
+            updateStatusNotice = err.localizedMessage ?: "Erro ao publicar atualização.",
           )
         }
       }
@@ -1044,6 +1118,327 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
+  fun chooseCommerceMode() {
+    DriverPreferences.saveAppMode(getApplication(), "commerce")
+    _uiState.update {
+      it.copy(
+        userRole = UserRole.CommerceAdmin,
+        appModeChosen = true,
+        activeModal = ActiveSheetModal.None,
+      )
+    }
+    syncDriverOnlineService()
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        repository.saveUserProfile(
+          uid = uid,
+          displayName = _uiState.value.currentUserName.ifBlank { _uiState.value.rider.name },
+          phone = _uiState.value.myCommerceProfile?.phone ?: _uiState.value.rider.phone,
+          role = "commerce",
+        )
+      }
+    }
+  }
+
+  fun selectCommerceTab(tab: CommerceTab) {
+    _uiState.update { it.copy(commerceTab = tab) }
+  }
+
+  fun setCommerceCategoryFilter(filter: CommerceCategoryFilter) {
+    _uiState.update { it.copy(selectedCommerceCategory = filter) }
+  }
+
+  fun setCommerceSearchQuery(query: String) {
+    _uiState.update { it.copy(commerceSearchQuery = query) }
+  }
+
+  fun openCommerceDirectory(filter: CommerceCategoryFilter = CommerceCategoryFilter.All) {
+    _uiState.update {
+      it.copy(
+        userRole = UserRole.Client,
+        ridePhase = RidePhase.None,
+        activeTab = MainTab.Services,
+        selectedCommerceCategory = filter,
+      )
+    }
+  }
+
+  fun clearCommerceNotice() {
+    _uiState.update { it.copy(commerceNotice = null) }
+  }
+
+  fun saveCommerceProfile(
+    name: String,
+    category: String,
+    description: String,
+    neighborhood: String,
+    address: String,
+    phone: String,
+    pixKey: String,
+    deliveryFeeBrl: Double,
+    etaMinutes: Int,
+    isActive: Boolean,
+  ) {
+    val cleanName = name.trim()
+    val cleanPhone = phone.filter { it.isDigit() }
+    if (cleanName.isBlank()) {
+      _uiState.update { it.copy(commerceNotice = "Informe o nome do comércio, lanchonete ou pousada.") }
+      return
+    }
+    if (cleanPhone.length < 8) {
+      _uiState.update { it.copy(commerceNotice = "Informe um WhatsApp válido com DDD.") }
+      return
+    }
+    val uid = userId ?: "local_commerce"
+    val commerce = FirestoreCommerce(
+      id = uid,
+      commerceId = uid,
+      ownerEmail = normalizedEmail,
+      name = cleanName,
+      category = category,
+      description = description.trim(),
+      neighborhood = neighborhood.trim().ifBlank { "Matinhos" },
+      address = address.trim(),
+      phone = cleanPhone,
+      pixKey = pixKey.trim(),
+      deliveryFeeBrl = deliveryFeeBrl.coerceIn(0.0, 200.0),
+      etaMinutes = etaMinutes.coerceIn(5, 240),
+      rating = _uiState.value.myCommerceProfile?.rating ?: 5.0,
+      isActive = isActive,
+    )
+
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        val others = state.commerces.filterNot { it.commerceId == uid }
+        state.copy(
+          myCommerceProfile = commerce,
+          commerces = listOf(commerce) + others,
+          userRole = UserRole.CommerceAdmin,
+          activeModal = ActiveSheetModal.None,
+          commerceNotice = "✓ Comércio $cleanName salvo em Matinhos!",
+        )
+      }
+      return
+    }
+
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSavingCommerce = true, commerceNotice = null) }
+      repo.saveCommerceProfile(commerce)
+        .onSuccess { saved ->
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              myCommerceProfile = saved,
+              userRole = UserRole.CommerceAdmin,
+              activeModal = ActiveSheetModal.None,
+              commerceNotice = "✓ Conta comercial $cleanName publicada na Central de Matinhos!",
+            )
+          }
+          DriverPreferences.saveAppMode(getApplication(), "commerce")
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              commerceNotice = err.localizedMessage ?: "Erro ao salvar comércio.",
+            )
+          }
+        }
+    }
+  }
+
+  fun addCommerceItem(
+    name: String,
+    description: String,
+    priceBrl: Double,
+    itemType: String,
+  ) {
+    val cleanName = name.trim()
+    if (cleanName.isBlank()) {
+      _uiState.update { it.copy(commerceNotice = "Informe o nome do produto, prato ou quarto.") }
+      return
+    }
+    val myCommerce = _uiState.value.myCommerceProfile
+    val uid = userId ?: myCommerce?.commerceId ?: "local_commerce"
+    val storeName = myCommerce?.name ?: "Meu Comércio"
+    val item = FirestoreCommerceItem(
+      id = "item_${System.currentTimeMillis()}",
+      commerceId = uid,
+      commerceName = storeName,
+      itemType = itemType,
+      name = cleanName,
+      description = description.trim(),
+      priceBrl = priceBrl.coerceAtLeast(0.0),
+      isAvailable = true,
+    )
+
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(
+          allCommerceItems = listOf(item) + state.allCommerceItems,
+          commerceNotice = "✓ Item \"$cleanName\" adicionado!",
+        )
+      }
+      return
+    }
+
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSavingCommerce = true, commerceNotice = null) }
+      repo.addCommerceItem(item)
+        .onSuccess {
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              commerceNotice = "✓ \"$cleanName\" publicado no catálogo!",
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              commerceNotice = err.localizedMessage ?: "Erro ao adicionar item.",
+            )
+          }
+        }
+    }
+  }
+
+  fun toggleCommerceItemAvailability(itemId: String, available: Boolean) {
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(
+          allCommerceItems = state.allCommerceItems.map {
+            if (it.id == itemId) it.copy(isAvailable = available) else it
+          },
+        )
+      }
+      return
+    }
+    viewModelScope.launch {
+      repo.toggleCommerceItemAvailability(itemId, available)
+    }
+  }
+
+  fun deleteCommerceItem(itemId: String) {
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(allCommerceItems = state.allCommerceItems.filterNot { it.id == itemId })
+      }
+      return
+    }
+    viewModelScope.launch {
+      repo.deleteCommerceItem(itemId)
+    }
+  }
+
+  fun placeCommerceOrder(
+    commerce: FirestoreCommerce,
+    orderType: String,
+    itemsSummary: String,
+    totalBrl: Double,
+    deliveryAddress: String,
+    checkInDate: String = "",
+    checkOutDate: String = "",
+    guestsCount: Int = 1,
+    notes: String = "",
+    paymentMethod: String = "Pix Direto",
+    needsDriverDelivery: Boolean = false,
+  ) {
+    val uid = userId ?: _uiState.value.rider.id
+    val order = FirestoreCommerceOrder(
+      id = "ord_${System.currentTimeMillis()}",
+      customerId = uid,
+      customerName = _uiState.value.rider.name.ifBlank { "Cliente Matinhos" },
+      customerPhone = _uiState.value.rider.phone,
+      commerceId = commerce.commerceId.ifBlank { commerce.id },
+      commerceName = commerce.name,
+      commerceCategory = commerce.category,
+      orderType = orderType,
+      itemsSummary = itemsSummary,
+      totalBrl = totalBrl.coerceAtLeast(0.0),
+      deliveryAddress = deliveryAddress.ifBlank { _uiState.value.userCurrentLocationName },
+      checkInDate = checkInDate.trim(),
+      checkOutDate = checkOutDate.trim(),
+      guestsCount = guestsCount.coerceIn(1, 20),
+      notes = notes.trim(),
+      paymentMethod = paymentMethod,
+      needsDriverDelivery = needsDriverDelivery,
+      status = "pending",
+    )
+
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(
+          liveCustomerOrders = listOf(order) + state.liveCustomerOrders,
+          liveCommerceOrders = listOf(order) + state.liveCommerceOrders,
+          activeModal = ActiveSheetModal.None,
+          activeTab = MainTab.Activity,
+          commerceNotice = if (orderType == "reservation") {
+            "✓ Reserva solicitada em ${commerce.name}! Acompanhe na aba Atividade."
+          } else {
+            "✓ Pedido enviado para ${commerce.name}! Acompanhe na aba Atividade."
+          },
+        )
+      }
+      return
+    }
+
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSavingCommerce = true, commerceNotice = null) }
+      repo.createCommerceOrder(order)
+        .onSuccess {
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              activeModal = ActiveSheetModal.None,
+              activeTab = MainTab.Activity,
+              commerceNotice = if (orderType == "reservation") {
+                "✓ Reserva enviada para ${commerce.name}!"
+              } else {
+                "✓ Pedido enviado para ${commerce.name}!"
+              },
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSavingCommerce = false,
+              commerceNotice = err.localizedMessage ?: "Erro ao enviar pedido.",
+            )
+          }
+        }
+    }
+  }
+
+  fun updateCommerceOrderStatus(orderId: String, newStatus: String) {
+    val repo = repository
+    if (repo == null) {
+      _uiState.update { state ->
+        state.copy(
+          liveCommerceOrders = state.liveCommerceOrders.map { if (it.id == orderId) it.copy(status = newStatus) else it },
+          liveCustomerOrders = state.liveCustomerOrders.map { if (it.id == orderId) it.copy(status = newStatus) else it },
+        )
+      }
+      return
+    }
+    viewModelScope.launch {
+      repo.updateCommerceOrderStatus(orderId, newStatus)
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(commerceNotice = err.localizedMessage ?: "Erro ao atualizar status do pedido.")
+          }
+        }
+    }
+  }
+
   private fun syncDriverOnlineService() {
     val repo = repository ?: return
     val uid = userId ?: return
@@ -1207,10 +1602,25 @@ class UberViewModel @JvmOverloads constructor(
       _uiState.update { it.copy(userRole = UserRole.Client) }
       return
     }
-    val modeStr = if (role == UserRole.DriverAdmin) "driver" else "passenger"
+    val modeStr = when (role) {
+      UserRole.DriverAdmin -> "driver"
+      UserRole.CommerceAdmin -> "commerce"
+      UserRole.Client -> "passenger"
+    }
     DriverPreferences.saveAppMode(getApplication(), modeStr)
     _uiState.update { it.copy(userRole = role, appModeChosen = true, activeModal = ActiveSheetModal.None) }
     syncDriverOnlineService()
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        repository.saveUserProfile(
+          uid = uid,
+          displayName = _uiState.value.currentUserName.ifBlank { _uiState.value.rider.name },
+          phone = _uiState.value.rider.phone,
+          role = modeStr,
+        )
+      }
+    }
   }
 
   fun purchaseDriverPlan() {

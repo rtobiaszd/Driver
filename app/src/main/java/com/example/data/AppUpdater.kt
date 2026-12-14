@@ -9,9 +9,10 @@ import com.example.BuildConfig
 import com.example.firebase.FirestoreAppRelease
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 data class AvailableAppUpdate(
   val versionCode: Int,
@@ -20,16 +21,21 @@ data class AvailableAppUpdate(
   val releaseNotes: String,
   val sourceLabel: String,
   val autoDownload: Boolean,
+  val remoteSha256: String = "",
+)
+
+data class RemoteApkHead(
+  val etagSha256: String = "",
+  val contentLength: Long = -1L,
 )
 
 object AppUpdater {
 
-  const val DEFAULT_GITHUB_REPO_URL = "https://github.com/rtobiaszd/Driver"
   const val DEFAULT_GIT_REPO = "rtobiaszd/Driver"
-  const val DEFAULT_BRANCH = "main"
-  const val DEFAULT_APK_FILENAME = "ubertinho-motorista-cliente.apk"
   const val DEFAULT_APK_RAW_URL = "https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk"
-  const val DEFAULT_APK_GITHUB_URL = "https://github.com/rtobiaszd/Driver/raw/main/ubertinho-motorista-cliente.apk"
+
+  @Volatile
+  private var cachedLocalApkSha256: String? = null
 
   fun parseGitRepoSlug(rawInput: String): String {
     val trimmed = rawInput.trim().removeSuffix("/")
@@ -83,115 +89,116 @@ object AppUpdater {
     return false
   }
 
-  suspend fun checkLatestUpdate(
-    firebaseRelease: FirestoreAppRelease?,
-    localVersionCode: Int = BuildConfig.VERSION_CODE,
-    localVersionName: String = BuildConfig.VERSION_NAME,
-  ): AvailableAppUpdate? = withContext(Dispatchers.IO) {
-    val candidates = mutableListOf<AvailableAppUpdate>()
-
-    val repoSlug = parseGitRepoSlug(firebaseRelease?.gitRepo.orEmpty().ifBlank { DEFAULT_GIT_REPO }).ifBlank { DEFAULT_GIT_REPO }
-    val apkUrl = firebaseRelease?.apkUrl?.trim().takeIf { !it.isNullOrBlank() } ?: DEFAULT_APK_RAW_URL
-
-    if (firebaseRelease != null && firebaseRelease.versionCode > 0) {
-      if (isRemoteVersionNewer(
-          localVersionCode = localVersionCode,
-          localVersionName = localVersionName,
-          remoteVersionCode = firebaseRelease.versionCode,
-          remoteVersionName = firebaseRelease.versionName,
-        )
-      ) {
-        candidates.add(
-          AvailableAppUpdate(
-            versionCode = firebaseRelease.versionCode.coerceAtLeast(localVersionCode + 1),
-            versionName = firebaseRelease.versionName.ifBlank { "Nova Build" },
-            apkUrl = apkUrl,
-            releaseNotes = firebaseRelease.releaseNotes.ifBlank { "Nova versão publicada no GitHub ($repoSlug)." },
-            sourceLabel = "GitHub ($repoSlug)",
-            autoDownload = firebaseRelease.autoUpdateEnabled,
-          ),
-        )
-      }
-    }
-
-    if (repoSlug.isNotBlank()) {
-      val gitCandidate = fetchGitHubLatestRelease(repoSlug, firebaseRelease?.autoUpdateEnabled ?: true)
-      if (gitCandidate != null &&
-        isRemoteVersionNewer(
-          localVersionCode = localVersionCode,
-          localVersionName = localVersionName,
-          remoteVersionCode = gitCandidate.versionCode,
-          remoteVersionName = gitCandidate.versionName,
-        )
-      ) {
-        candidates.add(gitCandidate)
-      }
-    }
-
-    candidates.maxWithOrNull(
-      compareBy<AvailableAppUpdate> { it.versionCode }
-        .thenComparator { a, b ->
-          if (isRemoteVersionNewer(0, a.versionName, 0, b.versionName)) -1 else 1
-        },
-    )
-  }
-
-  private fun fetchGitHubLatestRelease(repoSlug: String, autoDownload: Boolean): AvailableAppUpdate? {
-    var conn: HttpURLConnection? = null
+  fun computeInstalledApkSha256(context: Context?): String {
+    if (context == null) return ""
+    cachedLocalApkSha256?.let { if (it.isNotBlank()) return it }
     return try {
-      val url = URL("https://api.github.com/repos/$repoSlug/releases/latest")
-      conn = (url.openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 6000
-        readTimeout = 6000
-        setRequestProperty("Accept", "application/vnd.github+json")
-        setRequestProperty("User-Agent", "Ubertinho-Android-Updater")
-      }
-      if (conn.responseCode !in 200..299) return null
-      val body = conn.inputStream.bufferedReader().use { it.readText() }
-      val json = JSONObject(body)
-      val tag = json.optString("tag_name", "").trim()
-      val releaseName = json.optString("name", tag).ifBlank { tag }
-      val notes = json.optString("body", "").take(300)
-      val htmlUrl = json.optString("html_url", "")
-      var apkUrl = ""
-      val assets = json.optJSONArray("assets")
-      if (assets != null) {
-        for (i in 0 until assets.length()) {
-          val asset = assets.optJSONObject(i) ?: continue
-          val assetName = asset.optString("name", "")
-          val downloadUrl = asset.optString("browser_download_url", "")
-          if (assetName.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotBlank()) {
-            apkUrl = downloadUrl
-            break
-          }
+      val sourcePath = context.applicationInfo?.sourceDir ?: return ""
+      val file = File(sourcePath)
+      if (!file.exists() || !file.isFile) return ""
+      val digest = MessageDigest.getInstance("SHA-256")
+      file.inputStream().use { input ->
+        val buffer = ByteArray(16 * 1024)
+        var read = input.read(buffer)
+        while (read > 0) {
+          digest.update(buffer, 0, read)
+          read = input.read(buffer)
         }
       }
-      val resolvedUrl = apkUrl.ifBlank { htmlUrl }
-      if (resolvedUrl.isBlank()) return null
+      val hex = digest.digest().joinToString("") { "%02x".format(it) }
+      cachedLocalApkSha256 = hex
+      hex
+    } catch (_: Exception) {
+      ""
+    }
+  }
 
-      val parsedCode = extractBuildCodeFromTag(tag)
-      AvailableAppUpdate(
-        versionCode = parsedCode,
-        versionName = releaseName.removePrefix("v").removePrefix("V").ifBlank { tag },
-        apkUrl = resolvedUrl,
-        releaseNotes = notes.ifBlank { "Nova release no GitHub ($tag)." },
-        sourceLabel = "Git ($repoSlug)",
-        autoDownload = autoDownload,
+  fun fetchRemoteApkHead(apkUrl: String = DEFAULT_APK_RAW_URL): RemoteApkHead {
+    val cleanUrl = apkUrl.trim().ifBlank { DEFAULT_APK_RAW_URL }
+    var conn: HttpURLConnection? = null
+    return try {
+      conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+        requestMethod = "HEAD"
+        connectTimeout = 5000
+        readTimeout = 5000
+        instanceFollowRedirects = true
+        setRequestProperty("Cache-Control", "no-cache")
+      }
+      if (conn.responseCode !in 200..399) return RemoteApkHead()
+      val rawEtag = conn.getHeaderField("ETag")?.trim()?.trim('"')?.removePrefix("W/\"")?.trim('"').orEmpty()
+      val len = conn.getHeaderFieldLong("Content-Length", -1L)
+      RemoteApkHead(
+        etagSha256 = if (rawEtag.length == 64 && rawEtag.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }) rawEtag.lowercase() else "",
+        contentLength = len,
       )
     } catch (_: Exception) {
-      null
+      RemoteApkHead()
     } finally {
       conn?.disconnect()
     }
   }
 
+  suspend fun checkLatestUpdate(
+    firebaseRelease: FirestoreAppRelease?,
+    localVersionCode: Int = BuildConfig.VERSION_CODE,
+    localVersionName: String = BuildConfig.VERSION_NAME,
+    context: Context? = null,
+  ): AvailableAppUpdate? = withContext(Dispatchers.IO) {
+    val apkUrl = firebaseRelease?.apkUrl?.trim().takeIf { !it.isNullOrBlank() } ?: DEFAULT_APK_RAW_URL
+    val localSha = computeInstalledApkSha256(context)
+    val downloadedSha = context?.let { DriverPreferences.getLastInstalledUpdateSha(it) }.orEmpty()
+    val remoteHead = fetchRemoteApkHead(apkUrl)
+
+    // If the APK hosted at apkUrl is byte-for-byte identical to the installed APK (or already downloaded),
+    // the device is already up to date — never show false update prompts.
+    if (remoteHead.etagSha256.isNotBlank() &&
+      (remoteHead.etagSha256.equals(localSha, ignoreCase = true) ||
+        remoteHead.etagSha256.equals(downloadedSha, ignoreCase = true))
+    ) {
+      return@withContext null
+    }
+
+    val releaseHasNewerVersion =
+      firebaseRelease != null &&
+        firebaseRelease.versionCode > 0 &&
+        isRemoteVersionNewer(
+          localVersionCode = localVersionCode,
+          localVersionName = localVersionName,
+          remoteVersionCode = firebaseRelease.versionCode,
+          remoteVersionName = firebaseRelease.versionName,
+        )
+
+    if (!releaseHasNewerVersion) {
+      return@withContext null
+    }
+
+    val effectiveCode = maxOf(localVersionCode + 1, firebaseRelease!!.versionCode)
+    val effectiveName = firebaseRelease.versionName.takeIf { it.isNotBlank() } ?: "$effectiveCode.0"
+    val cleanNotes = firebaseRelease.releaseNotes
+      .takeIf { it.isNotBlank() && !it.contains("github", ignoreCase = true) }
+      ?: "Nova versão do Ubertinho pronta para instalar."
+
+    AvailableAppUpdate(
+      versionCode = effectiveCode,
+      versionName = effectiveName,
+      apkUrl = apkUrl,
+      releaseNotes = cleanNotes,
+      sourceLabel = "Atualização Oficial",
+      autoDownload = false,
+      remoteSha256 = remoteHead.etagSha256,
+    )
+  }
+
   fun startUpdateDownload(context: Context, update: AvailableAppUpdate): Boolean {
-    val cleanUrl = update.apkUrl.trim()
+    val cleanUrl = update.apkUrl.trim().ifBlank { DEFAULT_APK_RAW_URL }
     if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
       !cleanUrl.startsWith("https://", ignoreCase = true)
     ) {
       return false
+    }
+
+    if (update.remoteSha256.isNotBlank()) {
+      DriverPreferences.setLastInstalledUpdateSha(context, update.remoteSha256)
     }
 
     if (cleanUrl.contains(".apk", ignoreCase = true)) {
@@ -201,7 +208,7 @@ object AppUpdater {
           val safeVer = update.versionName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
           val request = DownloadManager.Request(Uri.parse(cleanUrl)).apply {
             setTitle("Ubertinho v${update.versionName}")
-            setDescription("Baixando atualização automática (${update.sourceLabel})")
+            setDescription("Baixando atualização do aplicativo")
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setMimeType("application/vnd.android.package-archive")
             setDestinationInExternalPublicDir(

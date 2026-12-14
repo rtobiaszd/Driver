@@ -26,9 +26,12 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocalGroceryStore
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,10 +46,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.components.UberWordmark
 import com.example.model.ActiveSheetModal
+import com.example.model.CommerceCategoryFilter
 import com.example.model.MainTab
 import com.example.model.ServiceIconKey
 import com.example.theme.Brand
@@ -116,7 +121,7 @@ fun HomeScreen(
         }
       }
 
-      val bannerMsg = uiState.firebaseSyncError ?: uiState.rideStatusNotice
+      val bannerMsg = uiState.firebaseSyncError ?: uiState.rideStatusNotice ?: uiState.commerceNotice
       val isErrBanner = uiState.firebaseSyncError != null
       if (bannerMsg != null) {
         Spacer(Modifier.height(10.dp))
@@ -135,7 +140,13 @@ fun HomeScreen(
               color = if (isErrBanner) UberColors.ErrorRed else UberColors.Black,
               modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { viewModel.clearFirebaseError() }, modifier = Modifier.size(32.dp)) {
+            IconButton(
+              onClick = {
+                viewModel.clearFirebaseError()
+                viewModel.clearCommerceNotice()
+              },
+              modifier = Modifier.size(32.dp),
+            ) {
               Icon(
                 Icons.Filled.Close,
                 contentDescription = "Fechar aviso",
@@ -291,6 +302,69 @@ fun HomeScreen(
               text = svc.title,
               style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
               color = UberColors.Black,
+            )
+          }
+        }
+      }
+
+      Spacer(Modifier.height(18.dp))
+
+      Text(
+        text = "Central Matinhos · Pertinho de Você",
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        color = UberColors.Black,
+      )
+      Spacer(Modifier.height(10.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        val hubItems = listOf(
+          Triple("Comida", Icons.Filled.Restaurant, "home_hub_food") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Food) },
+          Triple("Mercearias", Icons.Filled.LocalGroceryStore, "home_hub_market") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Market) },
+          Triple("Pousadas", Icons.Filled.Hotel, "home_hub_hotel") to { viewModel.openCommerceDirectory(CommerceCategoryFilter.Hotel) },
+          Triple("Comércio", Icons.Filled.Storefront, "home_hub_partner") to {
+            if (uiState.myCommerceProfile != null) viewModel.chooseCommerceMode()
+            else viewModel.openModal(ActiveSheetModal.BecomeCommerceSetup)
+          },
+        )
+        hubItems.forEach { (meta, onTap) ->
+          val (title, icon, tag) = meta
+          Column(
+            modifier =
+              Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onTap()
+                }
+                .testTag(tag),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(60.dp)
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(UberColors.SelectedRow),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = UberColors.Black,
+                modifier = Modifier.size(26.dp),
+              )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+              text = title,
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp),
+              color = UberColors.Black,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
             )
           }
         }

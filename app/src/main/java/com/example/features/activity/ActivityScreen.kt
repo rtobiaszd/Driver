@@ -1,5 +1,6 @@
 package com.example.features.activity
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,10 +21,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.components.MiniRouteThumbnail
+import com.example.features.commerce.commerceOrderStatusLabel
+import com.example.features.commerce.formatBrl
 import com.example.theme.Brand
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
@@ -55,6 +63,97 @@ fun ActivityScreen(
         style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, letterSpacing = (-0.8).sp),
         color = UberColors.Black,
       )
+
+      if (uiState.commerceNotice != null) {
+        Spacer(Modifier.height(12.dp))
+        Surface(color = UberColors.EcoGreen.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+          Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(uiState.commerceNotice, style = MaterialTheme.typography.bodySmall, color = UberColors.Black, modifier = Modifier.weight(1f))
+            IconButton(onClick = { viewModel.clearCommerceNotice() }, modifier = Modifier.size(30.dp)) {
+              Icon(Icons.Filled.Close, contentDescription = "Fechar aviso", modifier = Modifier.size(16.dp))
+            }
+          }
+        }
+      }
+
+      if (uiState.liveCustomerOrders.isNotEmpty()) {
+        Spacer(Modifier.height(20.dp))
+        Text(
+          text = "Pedidos & Reservas em Matinhos",
+          style = MaterialTheme.typography.titleLarge,
+          color = UberColors.Black,
+        )
+        Spacer(Modifier.height(10.dp))
+      }
+    }
+
+    items(uiState.liveCustomerOrders, key = { it.id }) { order ->
+      Surface(
+        color = UberColors.White,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, UberColors.Divider),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("customer_order_${order.id}"),
+      ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(order.commerceName, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+              Text(
+                text = when (order.orderType) {
+                  "reservation" -> "Reserva · ${order.checkInDate} até ${order.checkOutDate} · ${order.guestsCount} hóspede(s)"
+                  "pickup" -> "Retirada no local"
+                  else -> "Entrega · ${order.deliveryAddress}"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = UberColors.SecondaryText,
+              )
+            }
+            Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(12.dp)) {
+              Text(
+                text = commerceOrderStatusLabel(order.status),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (order.status == "cancelled") UberColors.ErrorRed else UberColors.UberBlue,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+              )
+            }
+          }
+
+          Spacer(Modifier.height(6.dp))
+          Text(order.itemsSummary, style = MaterialTheme.typography.bodyMedium)
+          Spacer(Modifier.height(6.dp))
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(order.paymentMethod, style = MaterialTheme.typography.bodySmall, color = UberColors.SecondaryText)
+            Text(formatBrl(order.totalBrl), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = UberColors.EcoGreen)
+          }
+
+          if (order.status == "pending" || order.needsDriverDelivery || order.orderType == "reservation") {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+              if (order.status == "pending") {
+                OutlinedButton(
+                  onClick = { viewModel.updateCommerceOrderStatus(order.id, "cancelled") },
+                  modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("customer_cancel_order_${order.id}"),
+                ) {
+                  Text("Cancelar", color = UberColors.ErrorRed)
+                }
+              }
+              if (order.needsDriverDelivery || order.orderType == "reservation") {
+                OutlinedButton(
+                  onClick = { viewModel.openWhereTo() },
+                  modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                ) {
+                  Icon(Icons.Filled.DirectionsCar, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(16.dp))
+                  Spacer(Modifier.width(4.dp))
+                  Text("Chamar Motorista", color = UberColors.Black)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    item {
       Spacer(Modifier.height(20.dp))
 
       Text(

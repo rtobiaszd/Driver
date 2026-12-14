@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
@@ -73,6 +74,17 @@ fun AccountScreen(
     if (uiState.isAuthorizedDriver) {
       add(AccountRowItem("Painel do Motorista", "Abrir mapa do motorista, aprovar amigos e configurações", Icons.Filled.DirectionsCar))
     }
+    add(
+      AccountRowItem(
+        "Painel do Comércio / Hotel",
+        if (uiState.myCommerceProfile != null) {
+          "Gerenciar ${uiState.myCommerceProfile.name}, cardápio e pedidos"
+        } else {
+          "Cadastre lanchonete, mercearia ou pousada em Matinhos"
+        },
+        Icons.Filled.Storefront,
+      ),
+    )
     add(AccountRowItem("Verificar Atualizações", "Versão v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", Icons.Filled.SystemUpdate))
     add(AccountRowItem("Sair da Conta Google", "Encerrar sessão atual no aparelho", Icons.Filled.Logout))
   }
@@ -168,7 +180,7 @@ fun AccountScreen(
                 color = UberColors.Black,
               )
               Text(
-                text = "Toque para baixar o APK atualizado do GitHub.",
+                text = "Toque em Atualizar para baixar e instalar.",
                 style = MaterialTheme.typography.bodySmall,
                 color = UberColors.SecondaryText,
               )
@@ -210,6 +222,10 @@ fun AccountScreen(
               when (row.title) {
                 "Motoristas Amigos / QR Code" -> viewModel.openModal(ActiveSheetModal.ManageFriends)
                 "Painel do Motorista" -> viewModel.chooseDriverMode()
+                "Painel do Comércio / Hotel" -> {
+                  if (uiState.myCommerceProfile != null) viewModel.chooseCommerceMode()
+                  else viewModel.openModal(ActiveSheetModal.BecomeCommerceSetup)
+                }
                 "Verificar Atualizações" -> viewModel.checkForAppUpdate(manual = true)
                 "Sair da Conta Google" -> onSignOutClick()
                 else -> viewModel.openModal(ActiveSheetModal.AccountRowDetail(row.title, row.detail))

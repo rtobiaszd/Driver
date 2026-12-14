@@ -56,6 +56,82 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'sb4fun88@gmail.com';
     }
 
+    match /commerces/{commerceId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.auth.uid == commerceId
+        && request.resource.data.commerceId == request.auth.uid
+        && request.resource.data.category in ['food', 'market', 'hotel', 'service']
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt <= request.time
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt <= request.time;
+      allow update: if request.auth != null
+        && (
+          request.auth.uid == commerceId
+          || (('email' in request.auth.token) && request.auth.token.email.lower() == 'sb4fun88@gmail.com')
+        )
+        && request.resource.data.commerceId == resource.data.commerceId
+        && request.resource.data.category in ['food', 'market', 'hotel', 'service']
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt <= request.time;
+      allow delete: if request.auth != null
+        && (
+          request.auth.uid == commerceId
+          || (('email' in request.auth.token) && request.auth.token.email.lower() == 'sb4fun88@gmail.com')
+        );
+    }
+
+    match /commerce_items/{itemId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.commerceId == request.auth.uid
+        && request.resource.data.itemType in ['menu', 'grocery', 'room', 'service']
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.priceBrl is number
+        && request.resource.data.priceBrl >= 0
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt <= request.time
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt <= request.time;
+      allow update: if request.auth != null
+        && resource.data.commerceId == request.auth.uid
+        && request.resource.data.commerceId == resource.data.commerceId
+        && request.resource.data.itemType in ['menu', 'grocery', 'room', 'service']
+        && request.resource.data.priceBrl is number
+        && request.resource.data.priceBrl >= 0
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt <= request.time;
+      allow delete: if request.auth != null && resource.data.commerceId == request.auth.uid;
+    }
+
+    match /commerce_orders/{orderId} {
+      allow read: if request.auth != null
+        && (resource.data.customerId == request.auth.uid || resource.data.commerceId == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.orderType in ['delivery', 'pickup', 'reservation']
+        && request.resource.data.totalBrl is number
+        && request.resource.data.totalBrl >= 0
+        && exists(/databases/$(database)/documents/commerces/$(request.resource.data.commerceId))
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt <= request.time
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt <= request.time;
+      allow update: if request.auth != null
+        && (resource.data.customerId == request.auth.uid || resource.data.commerceId == request.auth.uid)
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.commerceId == resource.data.commerceId
+        && request.resource.data.status in ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'completed', 'cancelled']
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt <= request.time;
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

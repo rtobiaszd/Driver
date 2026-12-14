@@ -62,7 +62,7 @@ class UberFirestoreRepository(context: Context) {
       userId = uid,
       displayName = displayName.ifBlank { "Usuário Ubertinho" }.take(100),
       phone = phone.take(30),
-      role = if (role == "driver") "driver" else "passenger",
+      role = if (role in listOf("driver", "commerce")) role else "passenger",
       linkedDriverId = linkedDriverId.take(128),
     )
     if (existing.exists()) {
@@ -577,6 +577,161 @@ class UberFirestoreRepository(context: Context) {
     throw e
   } catch (e: Exception) {
     FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "app_config/latest", currentUid())
+    Result.failure(e)
+  }
+
+  // =====================================================================
+  // Matinhos Central Commerce (/commerces, /commerce_items, /commerce_orders)
+  // =====================================================================
+
+  fun observeAllCommerces(): Flow<List<FirestoreCommerce>> = callbackFlow {
+    val reg = db.collection("commerces").addSnapshotListener { snap, error ->
+      if (error != null) {
+        FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "commerces", currentUid())
+        return@addSnapshotListener
+      }
+      val list = snap?.documents
+        ?.mapNotNull { it.toObject(FirestoreCommerce::class.java) }
+        ?.sortedWith(compareByDescending<FirestoreCommerce> { it.isActive }.thenBy { it.name })
+        ?: emptyList()
+      trySend(list)
+    }
+    awaitClose { reg.remove() }
+  }
+
+  fun observeAllCommerceItems(): Flow<List<FirestoreCommerceItem>> = callbackFlow {
+    val reg = db.collection("commerce_items").addSnapshotListener { snap, error ->
+      if (error != null) {
+        FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "commerce_items", currentUid())
+        return@addSnapshotListener
+      }
+      val list = snap?.documents
+        ?.mapNotNull { it.toObject(FirestoreCommerceItem::class.java) }
+        ?.sortedBy { it.name }
+        ?: emptyList()
+      trySend(list)
+    }
+    awaitClose { reg.remove() }
+  }
+
+  suspend fun saveCommerceProfile(commerce: FirestoreCommerce): Result<FirestoreCommerce> = try {
+    val uid = commerce.commerceId.ifBlank { currentUid() ?: "" }
+    require(uid.isNotBlank()) { "Usuário não autenticado." }
+    val docRef = db.collection("commerces").document(uid)
+    val existing = docRef.get().await()
+    val payload = commerce.copy(id = uid, commerceId = uid)
+    if (existing.exists()) {
+      val createdAt = existing.getTimestamp("createdAt")
+      if (createdAt != null) {
+        docRef.set(payload.toUpdateMap(createdAt)).await()
+      } else {
+        docRef.set(payload.toCreateMap()).await()
+      }
+    } else {
+      docRef.set(payload.toCreateMap()).await()
+    }
+    Result.success(payload)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "commerces", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun addCommerceItem(item: FirestoreCommerceItem): Result<FirestoreCommerceItem> = try {
+    val docRef = db.collection("commerce_items").document()
+    val payload = item.copy(id = docRef.id)
+    docRef.set(payload.toCreateMap()).await()
+    Result.success(payload)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.CREATE, "commerce_items", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun toggleCommerceItemAvailability(itemId: String, available: Boolean): Result<Unit> = try {
+    db.collection("commerce_items").document(itemId).update(
+      mapOf(
+        "isAvailable" to available,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      ),
+    ).await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "commerce_items/$itemId", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun deleteCommerceItem(itemId: String): Result<Unit> = try {
+    db.collection("commerce_items").document(itemId).delete().await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.DELETE, "commerce_items/$itemId", currentUid())
+    Result.failure(e)
+  }
+
+  fun observeOrdersForCustomer(customerId: String): Flow<List<FirestoreCommerceOrder>> = callbackFlow {
+    val reg = db.collection("commerce_orders")
+      .whereEqualTo("customerId", customerId)
+      .addSnapshotListener { snap, error ->
+        if (error != null) {
+          FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "commerce_orders", currentUid())
+          return@addSnapshotListener
+        }
+        val list = snap?.documents
+          ?.mapNotNull { it.toObject(FirestoreCommerceOrder::class.java) }
+          ?.sortedByDescending { it.createdAt?.seconds ?: 0L }
+          ?: emptyList()
+        trySend(list)
+      }
+    awaitClose { reg.remove() }
+  }
+
+  fun observeOrdersForCommerce(commerceId: String): Flow<List<FirestoreCommerceOrder>> = callbackFlow {
+    val reg = db.collection("commerce_orders")
+      .whereEqualTo("commerceId", commerceId)
+      .addSnapshotListener { snap, error ->
+        if (error != null) {
+          FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "commerce_orders", currentUid())
+          return@addSnapshotListener
+        }
+        val list = snap?.documents
+          ?.mapNotNull { it.toObject(FirestoreCommerceOrder::class.java) }
+          ?.sortedByDescending { it.createdAt?.seconds ?: 0L }
+          ?: emptyList()
+        trySend(list)
+      }
+    awaitClose { reg.remove() }
+  }
+
+  suspend fun createCommerceOrder(order: FirestoreCommerceOrder): Result<String> = try {
+    val docRef = db.collection("commerce_orders").document()
+    docRef.set(order.toCreateMap()).await()
+    Result.success(docRef.id)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.CREATE, "commerce_orders", currentUid())
+    Result.failure(e)
+  }
+
+  suspend fun updateCommerceOrderStatus(orderId: String, newStatus: String): Result<Unit> = try {
+    db.collection("commerce_orders").document(orderId).update(
+      mapOf(
+        "status" to newStatus,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      ),
+    ).await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "commerce_orders/$orderId", currentUid())
     Result.failure(e)
   }
 }

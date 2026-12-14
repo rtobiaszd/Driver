@@ -194,7 +194,10 @@ class ExampleRobolectricTest {
     assertEquals("rtobiaszd/Driver", release?.gitRepo)
     assertEquals("https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk", release?.apkUrl)
     assertTrue((release?.versionCode ?: 0) >= 2)
-    assertTrue(adminVm.uiState.value.updateStatusNotice?.contains("rtobiaszd/Driver") == true)
+    assertFalse(release?.autoUpdateEnabled ?: true)
+    val notice = adminVm.uiState.value.updateStatusNotice.orEmpty()
+    assertTrue(notice.contains("v"))
+    assertFalse(notice.contains("github", ignoreCase = true))
   }
 
   @Test
@@ -330,6 +333,72 @@ class ExampleRobolectricTest {
     vm.purchaseDriverPlan()
     assertTrue(vm.uiState.value.isAuthorizedDriver)
     assertEquals(UserRole.DriverAdmin, vm.uiState.value.userRole)
+  }
+
+  @Test
+  fun `commerce hub supports food, market, hotel accounts, catalog items, and reservations`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val merchantVm = UberViewModel(app, userId = "shop_caioba", userEmail = "pousada@matinhos.com")
+
+    merchantVm.saveCommerceProfile(
+      name = "Lanchonete & Pousada Sol",
+      category = "food",
+      description = "Lanches e porções na orla",
+      neighborhood = "Caiobá",
+      address = "Av. Atlântica, 800",
+      phone = "41999990001",
+      pixKey = "pousada@matinhos.com",
+      deliveryFeeBrl = 5.0,
+      etaMinutes = 25,
+      isActive = true,
+    )
+    assertEquals(UserRole.CommerceAdmin, merchantVm.uiState.value.userRole)
+    assertNotNull(merchantVm.uiState.value.myCommerceProfile)
+    assertTrue(merchantVm.uiState.value.commerces.any { it.name == "Lanchonete & Pousada Sol" })
+
+    merchantVm.addCommerceItem("X-Caiobá Especial", "Pão, hambúrguer, queijo e salada", 28.0, "menu")
+    assertEquals(1, merchantVm.uiState.value.myCommerceItems.size)
+    val itemId = merchantVm.uiState.value.myCommerceItems.first().id
+
+    merchantVm.toggleCommerceItemAvailability(itemId, false)
+    assertFalse(merchantVm.uiState.value.myCommerceItems.first().isAvailable)
+    merchantVm.toggleCommerceItemAvailability(itemId, true)
+    assertTrue(merchantVm.uiState.value.myCommerceItems.first().isAvailable)
+
+    val store = merchantVm.uiState.value.myCommerceProfile!!
+    merchantVm.openCommerceDirectory(com.example.model.CommerceCategoryFilter.Food)
+    assertEquals(UserRole.Client, merchantVm.uiState.value.userRole)
+    assertEquals(MainTab.Services, merchantVm.uiState.value.activeTab)
+    assertEquals(1, merchantVm.uiState.value.filteredCommerces.size)
+
+    merchantVm.placeCommerceOrder(
+      commerce = store,
+      orderType = "delivery",
+      itemsSummary = "2x X-Caiobá Especial",
+      totalBrl = 61.0,
+      deliveryAddress = "Rua da Matriz, 100",
+      needsDriverDelivery = true,
+    )
+    assertEquals(MainTab.Activity, merchantVm.uiState.value.activeTab)
+    assertEquals(1, merchantVm.uiState.value.liveCustomerOrders.size)
+    val orderId = merchantVm.uiState.value.liveCustomerOrders.first().id
+
+    merchantVm.updateCommerceOrderStatus(orderId, "confirmed")
+    assertEquals("confirmed", merchantVm.uiState.value.liveCustomerOrders.first().status)
+
+    val hotelStore = store.copy(category = "hotel", name = "Pousada Beira-Mar")
+    merchantVm.placeCommerceOrder(
+      commerce = hotelStore,
+      orderType = "reservation",
+      itemsSummary = "Suíte Casal (2 diária(s))",
+      totalBrl = 420.0,
+      deliveryAddress = "Av. Atlântica, 800",
+      checkInDate = "20/12/2026",
+      checkOutDate = "22/12/2026",
+      guestsCount = 2,
+    )
+    assertEquals(2, merchantVm.uiState.value.liveCustomerOrders.size)
+    assertEquals("reservation", merchantVm.uiState.value.liveCustomerOrders.first().orderType)
   }
 
   @Test

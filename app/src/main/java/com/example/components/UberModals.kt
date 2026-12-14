@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.features.auth.ManageDriverFriendsSheet
+import com.example.features.commerce.BecomeCommerceSetupSheet
+import com.example.features.commerce.CommerceStoreDetailSheet
 import com.example.model.ActiveSheetModal
 import com.example.theme.Brand
 import com.example.theme.UberColors
@@ -103,6 +105,8 @@ fun UberModalHost(
         ActiveSheetModal.AddRide -> AddRideSheet(viewModel)
         ActiveSheetModal.ManageFriends -> ManageDriverFriendsSheet(uiState, viewModel)
         ActiveSheetModal.BecomeDriverCheckout -> BecomeDriverCheckoutSheet(uiState, viewModel)
+        is ActiveSheetModal.CommerceStoreDetail -> CommerceStoreDetailSheet(modal.commerce, uiState, viewModel)
+        ActiveSheetModal.BecomeCommerceSetup -> BecomeCommerceSetupSheet(uiState, viewModel)
         ActiveSheetModal.None -> Unit
       }
     }

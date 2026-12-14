@@ -1,45 +1,41 @@
 const { test, before, after, beforeEach } = require('node:test');
-const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {
   initializeTestEnvironment,
   assertSucceeds,
   assertFails,
 } = require('@firebase/rules-unit-testing');
-const {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  collection,
-  query,
-  where,
-  getDocs,
-  serverTimestamp,
-} = require('firebase/firestore');
 
-const PROJECT_ID = 'ubertinho-rules-test';
+const PROJECT_ID = process.env.GCP_PROJECT || 'ubertinho-rules-test';
 const DATABASE_ID = 'ai-studio-android-uber-7243e7a9-6dce-416a-9297-a2cd37f4bae3';
 const ADMIN_UID = 'admin1';
 const ADMIN_EMAIL = 'sb4fun88@gmail.com';
 
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8085').split(':');
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
 let testEnv;
+
+function tsNow() {
+  return new Date(Date.now() - 1000);
+}
 
 before(async () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
     firestore: {
-      host: '127.0.0.1',
-      port: 8085,
+      host: emulatorHost,
+      port: emulatorPort,
       rules,
     },
   });
 });
 
 beforeEach(async () => {
-  await testEnv.clearFirestore();
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
 });
 
 after(async () => {
@@ -54,20 +50,20 @@ function dbFor(uid, email = null) {
 
 async function authorizeDriverEmail(email = 'driver1@gmail.com', phone = '5541999990001') {
   const adminDb = dbFor(ADMIN_UID, ADMIN_EMAIL);
-  await setDoc(doc(adminDb, 'authorized_drivers', email.toLowerCase()), {
+  await adminDb.collection('authorized_drivers').doc(email.toLowerCase()).set({
     email: email.toLowerCase(),
     phone,
     addedByEmail: ADMIN_EMAIL,
     isActive: true,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: tsNow(),
+    updatedAt: tsNow(),
   });
 }
 
 async function seedDriver(driverUid = 'driver1', inviteCode = 'SAB123', email = 'driver1@gmail.com') {
   await authorizeDriverEmail(email, '5541999990001');
   const db = dbFor(driverUid, email);
-  await setDoc(doc(db, 'drivers', driverUid), {
+  await db.collection('drivers').doc(driverUid).set({
     driverId: driverUid,
     email,
     name: 'João Motorista',
@@ -80,8 +76,8 @@ async function seedDriver(driverUid = 'driver1', inviteCode = 'SAB123', email = 
     rating: 5.0,
     lat: -25.8285,
     lon: -48.5283,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: tsNow(),
+    updatedAt: tsNow(),
   });
 }
 
@@ -98,8 +94,8 @@ function validFriendshipPayload(passengerUid = 'rider1', driverUid = 'driver1', 
     passengerEmail: 'maria@gmail.com',
     addedVia: via,
     status: 'pending',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: tsNow(),
+    updatedAt: tsNow(),
   };
 }
 
@@ -124,8 +120,8 @@ function validRidePayload(passengerUid = 'rider1', driverUid = 'driver1') {
     status: 'pending',
     rating: 0,
     tipBrl: 0,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: tsNow(),
+    updatedAt: tsNow(),
   };
 }
 
@@ -133,21 +129,19 @@ test('Only sb4fun88@gmail.com can authorize drivers and only authorized emails c
   const randomDb = dbFor('random1', 'intruso@gmail.com');
   const driverDb = dbFor('driver1', 'motorista@gmail.com');
 
-  // Non-admin cannot add authorized drivers
   await assertFails(
-    setDoc(doc(randomDb, 'authorized_drivers', 'motorista@gmail.com'), {
+    randomDb.collection('authorized_drivers').doc('motorista@gmail.com').set({
       email: 'motorista@gmail.com',
       phone: '5541999991234',
       addedByEmail: ADMIN_EMAIL,
       isActive: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
     })
   );
 
-  // Unauthorized user cannot self-register in /drivers
   await assertFails(
-    setDoc(doc(randomDb, 'drivers', 'random1'), {
+    randomDb.collection('drivers').doc('random1').set({
       driverId: 'random1',
       email: 'intruso@gmail.com',
       name: 'Intruso',
@@ -158,19 +152,16 @@ test('Only sb4fun88@gmail.com can authorize drivers and only authorized emails c
       inviteCode: 'BAD999',
       isActive: true,
       rating: 5.0,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
     })
   );
 
-  // Super admin authorizes motorista@gmail.com
   await assertSucceeds(authorizeDriverEmail('motorista@gmail.com', '5541999991234'));
-
-  // Authorized driver can check own status and create /drivers/{uid}, while random cannot list authorized_drivers
-  await assertSucceeds(getDoc(doc(driverDb, 'authorized_drivers', 'motorista@gmail.com')));
-  await assertFails(getDocs(collection(driverDb, 'authorized_drivers')));
+  await assertSucceeds(driverDb.collection('authorized_drivers').doc('motorista@gmail.com').get());
+  await assertFails(driverDb.collection('authorized_drivers').get());
   await assertSucceeds(
-    setDoc(doc(driverDb, 'drivers', 'driver1'), {
+    driverDb.collection('drivers').doc('driver1').set({
       driverId: 'driver1',
       email: 'motorista@gmail.com',
       name: 'Carlos Motorista',
@@ -183,8 +174,8 @@ test('Only sb4fun88@gmail.com can authorize drivers and only authorized emails c
       rating: 5.0,
       lat: -25.8285,
       lon: -48.5283,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
     })
   );
 });
@@ -194,18 +185,18 @@ test('Users can only read/write their own /users/{uid} profile', async () => {
   const rider2Db = dbFor('rider2', 'bob@gmail.com');
 
   await assertSucceeds(
-    setDoc(doc(rider1Db, 'users', 'rider1'), {
+    rider1Db.collection('users').doc('rider1').set({
       userId: 'rider1',
       displayName: 'Maria',
       phone: '41999991111',
       role: 'passenger',
       linkedDriverId: 'driver1',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
     })
   );
 
-  await assertFails(getDoc(doc(rider2Db, 'users', 'rider1')));
+  await assertFails(rider2Db.collection('users').doc('rider1').get());
 });
 
 test('Client must request friendship via QR/code/nearby and driver must accept before client can request a ride', async () => {
@@ -214,86 +205,69 @@ test('Client must request friendship via QR/code/nearby and driver must accept b
   const driver1Db = dbFor('driver1', 'driver1@gmail.com');
   const intruderDb = dbFor('intruder', 'intruder@gmail.com');
 
-  // Cannot create ride before friendship exists
-  await assertFails(setDoc(doc(rider1Db, 'rides', 'ride_no_friend'), validRidePayload('rider1', 'driver1')));
-
-  // Client cannot spoof pre-accepted friendship
+  await assertFails(rider1Db.collection('rides').doc('ride_no_friend').set(validRidePayload('rider1', 'driver1')));
   await assertFails(
-    setDoc(doc(rider1Db, 'friendships', 'driver1_rider1'), {
+    rider1Db.collection('friendships').doc('driver1_rider1').set({
       ...validFriendshipPayload('rider1', 'driver1', 'qrcode'),
       status: 'accepted',
     })
   );
 
-  // Client creates pending friendship request via QR code
   await assertSucceeds(
-    setDoc(doc(rider1Db, 'friendships', 'driver1_rider1'), validFriendshipPayload('rider1', 'driver1', 'qrcode'))
+    rider1Db.collection('friendships').doc('driver1_rider1').set(validFriendshipPayload('rider1', 'driver1', 'qrcode'))
   );
 
-  // Driver rejects first, passenger re-requests, then driver accepts
   await assertSucceeds(
-    updateDoc(doc(driver1Db, 'friendships', 'driver1_rider1'), {
+    driver1Db.collection('friendships').doc('driver1_rider1').update({
       status: 'rejected',
-      updatedAt: serverTimestamp(),
+      updatedAt: tsNow(),
     })
   );
   await assertSucceeds(
-    updateDoc(doc(rider1Db, 'friendships', 'driver1_rider1'), {
+    rider1Db.collection('friendships').doc('driver1_rider1').update({
       status: 'pending',
-      updatedAt: serverTimestamp(),
+      updatedAt: tsNow(),
     })
   );
 
-  // Still cannot call ride while friendship is pending
-  await assertFails(setDoc(doc(rider1Db, 'rides', 'ride_pending_friend'), validRidePayload('rider1', 'driver1')));
-
-  // Passenger cannot self-accept the friendship
+  await assertFails(rider1Db.collection('rides').doc('ride_pending_friend').set(validRidePayload('rider1', 'driver1')));
   await assertFails(
-    updateDoc(doc(rider1Db, 'friendships', 'driver1_rider1'), {
+    rider1Db.collection('friendships').doc('driver1_rider1').update({
       status: 'accepted',
-      updatedAt: serverTimestamp(),
+      updatedAt: tsNow(),
     })
   );
 
-  // Driver accepts the friendship request
   await assertSucceeds(
-    updateDoc(doc(driver1Db, 'friendships', 'driver1_rider1'), {
+    driver1Db.collection('friendships').doc('driver1_rider1').update({
       status: 'accepted',
-      updatedAt: serverTimestamp(),
+      updatedAt: tsNow(),
     })
   );
 
-  // Driver sets custom pricePerKm and apkDownloadUrl
   await assertSucceeds(
-    updateDoc(doc(driver1Db, 'drivers', 'driver1'), {
+    driver1Db.collection('drivers').doc('driver1').update({
       pricePerKm: 4.5,
       apkDownloadUrl: 'https://example.com/ubertinho.apk',
-      updatedAt: serverTimestamp(),
+      updatedAt: tsNow(),
     })
   );
 
-  // Now passenger can create ride for accepted driver friend
-  await assertSucceeds(setDoc(doc(rider1Db, 'rides', 'ride1'), validRidePayload('rider1', 'driver1')));
+  await assertSucceeds(rider1Db.collection('rides').doc('ride1').set(validRidePayload('rider1', 'driver1')));
+  await assertFails(intruderDb.collection('rides').doc('ride1').get());
 
-  // Intruder cannot read/update ride1
-  await assertFails(getDoc(doc(intruderDb, 'rides', 'ride1')));
+  await assertSucceeds(driver1Db.collection('rides').doc('ride1').update({ status: 'accepted', updatedAt: tsNow() }));
+  await assertSucceeds(driver1Db.collection('rides').doc('ride1').update({ status: 'arrived', updatedAt: tsNow() }));
+  await assertSucceeds(driver1Db.collection('rides').doc('ride1').update({ status: 'in_progress', updatedAt: tsNow() }));
+  await assertSucceeds(driver1Db.collection('rides').doc('ride1').update({ status: 'completed', updatedAt: tsNow() }));
+  await assertSucceeds(rider1Db.collection('rides').doc('ride1').update({ rating: 5, tipBrl: 3.0, updatedAt: tsNow() }));
 
-  // Driver advances ride lifecycle -> arrived -> in_progress -> completed, passenger rates once
-  await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride1'), { status: 'accepted', updatedAt: serverTimestamp() }));
-  await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride1'), { status: 'arrived', updatedAt: serverTimestamp() }));
-  await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride1'), { status: 'in_progress', updatedAt: serverTimestamp() }));
-  await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride1'), { status: 'completed', updatedAt: serverTimestamp() }));
-  await assertSucceeds(
-    updateDoc(doc(rider1Db, 'rides', 'ride1'), { rating: 5, tipBrl: 3.0, updatedAt: serverTimestamp() })
-  );
+  await assertSucceeds(rider1Db.collection('rides').doc('ride_cancel_rider').set(validRidePayload('rider1', 'driver1')));
+  await assertSucceeds(rider1Db.collection('rides').doc('ride_cancel_rider').update({ status: 'cancelled', updatedAt: tsNow() }));
+  await assertSucceeds(rider1Db.collection('rides').doc('ride_cancel_driver').set(validRidePayload('rider1', 'driver1')));
+  await assertSucceeds(driver1Db.collection('rides').doc('ride_cancel_driver').update({ status: 'cancelled', updatedAt: tsNow() }));
 
-  // Passenger and driver can cancel active rides
-  await assertSucceeds(setDoc(doc(rider1Db, 'rides', 'ride_cancel_rider'), validRidePayload('rider1', 'driver1')));
-  await assertSucceeds(updateDoc(doc(rider1Db, 'rides', 'ride_cancel_rider'), { status: 'cancelled', updatedAt: serverTimestamp() }));
-  await assertSucceeds(setDoc(doc(rider1Db, 'rides', 'ride_cancel_driver'), validRidePayload('rider1', 'driver1')));
-  await assertSucceeds(updateDoc(doc(driver1Db, 'rides', 'ride_cancel_driver'), { status: 'cancelled', updatedAt: serverTimestamp() }));
-
-  await assertFails(deleteDoc(doc(driver1Db, 'rides', 'ride1')));
+  await assertFails(driver1Db.collection('rides').doc('ride1').delete());
 });
 
 test('Only super-admin can publish /app_config/latest while authenticated users can read it', async () => {
@@ -302,34 +276,195 @@ test('Only super-admin can publish /app_config/latest while authenticated users 
   const anonDb = dbFor(null);
 
   await assertFails(
-    setDoc(doc(riderDb, 'app_config', 'latest'), {
+    riderDb.collection('app_config').doc('latest').set({
       versionCode: 2,
       versionName: '1.1',
       apkUrl: 'https://example.com/app.apk',
-      gitRepo: 'sb4fun88/ubertinho',
-      autoUpdateEnabled: true,
+      gitRepo: 'rtobiaszd/Driver',
+      autoUpdateEnabled: false,
       updatedByEmail: 'maria@gmail.com',
-      updatedAt: serverTimestamp(),
+      updatedAt: tsNow(),
     })
   );
 
   await assertSucceeds(
-    setDoc(doc(adminDb, 'app_config', 'latest'), {
+    adminDb.collection('app_config').doc('latest').set({
       versionCode: 2,
       versionName: '1.1',
       apkUrl: 'https://example.com/app.apk',
-      gitRepo: 'sb4fun88/ubertinho',
-      autoUpdateEnabled: true,
+      gitRepo: 'rtobiaszd/Driver',
+      autoUpdateEnabled: false,
       updatedByEmail: ADMIN_EMAIL,
-      updatedAt: serverTimestamp(),
+      updatedAt: tsNow(),
     })
   );
 
-  await assertSucceeds(getDoc(doc(riderDb, 'app_config', 'latest')));
-  await assertFails(getDoc(doc(anonDb, 'app_config', 'latest')));
+  await assertSucceeds(riderDb.collection('app_config').doc('latest').get());
+  await assertFails(anonDb.collection('app_config').doc('latest').get());
+});
+
+test('Commerce owners manage their /commerces and /commerce_items while customers create/track /commerce_orders safely', async () => {
+  const merchantDb = dbFor('shop1', 'lanchonete@matinhos.com');
+  const customerDb = dbFor('rider1', 'maria@gmail.com');
+  const intruderDb = dbFor('intruder', 'intruso@gmail.com');
+  const anonDb = dbFor(null);
+
+  await assertFails(anonDb.collection('commerces').get());
+
+  await assertFails(
+    intruderDb.collection('commerces').doc('shop1').set({
+      commerceId: 'shop1',
+      ownerEmail: 'intruso@gmail.com',
+      name: 'Fake Shop',
+      category: 'food',
+      isActive: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertFails(
+    merchantDb.collection('commerces').doc('shop1').set({
+      commerceId: 'shop1',
+      ownerEmail: 'lanchonete@matinhos.com',
+      name: 'Lanchonete Caiobá',
+      category: 'invalid_cat',
+      isActive: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertFails(
+    merchantDb.collection('commerces').doc('shop1').set({
+      commerceId: 'shop1',
+      ownerEmail: 'lanchonete@matinhos.com',
+      name: 'Lanchonete Caiobá',
+      category: 'food',
+      isActive: true,
+      createdAt: new Date(Date.now() + 60000),
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+
+  await assertSucceeds(
+    merchantDb.collection('commerces').doc('shop1').set({
+      commerceId: 'shop1',
+      ownerEmail: 'lanchonete@matinhos.com',
+      name: 'Lanchonete Caiobá',
+      category: 'food',
+      neighborhood: 'Caiobá',
+      phone: '41999998888',
+      isActive: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertFails(
+    intruderDb.collection('commerce_items').doc('item_bad').set({
+      commerceId: 'shop1',
+      commerceName: 'Lanchonete Caiobá',
+      itemType: 'menu',
+      name: 'Item Falso',
+      priceBrl: 10.0,
+      isAvailable: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertSucceeds(
+    merchantDb.collection('commerce_items').doc('item1').set({
+      commerceId: 'shop1',
+      commerceName: 'Lanchonete Caiobá',
+      itemType: 'menu',
+      name: 'X-Salada Matinhos',
+      priceBrl: 25.0,
+      isAvailable: true,
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertSucceeds(
+    merchantDb.collection('commerce_items').doc('item1').update({
+      isAvailable: false,
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertFails(
+    customerDb.collection('commerce_orders').doc('ord_no_shop').set({
+      customerId: 'rider1',
+      customerName: 'Maria',
+      commerceId: 'missing_shop',
+      commerceName: 'Nada',
+      orderType: 'delivery',
+      itemsSummary: '1x Lanche',
+      totalBrl: 25.0,
+      status: 'pending',
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertFails(
+    customerDb.collection('commerce_orders').doc('ord_spoof').set({
+      customerId: 'rider1',
+      customerName: 'Maria',
+      commerceId: 'shop1',
+      commerceName: 'Lanchonete Caiobá',
+      orderType: 'delivery',
+      itemsSummary: '1x X-Salada',
+      totalBrl: 25.0,
+      status: 'confirmed',
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertSucceeds(
+    customerDb.collection('commerce_orders').doc('ord1').set({
+      customerId: 'rider1',
+      customerName: 'Maria',
+      commerceId: 'shop1',
+      commerceName: 'Lanchonete Caiobá',
+      orderType: 'delivery',
+      itemsSummary: '1x X-Salada Matinhos',
+      totalBrl: 30.0,
+      deliveryAddress: 'Av. Atlântica, 400',
+      paymentMethod: 'Pix Direto',
+      status: 'pending',
+      createdAt: tsNow(),
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertFails(intruderDb.collection('commerce_orders').doc('ord1').get());
+  await assertFails(
+    intruderDb.collection('commerce_orders').doc('ord1').update({
+      status: 'cancelled',
+      updatedAt: tsNow(),
+    })
+  );
+
+  await assertSucceeds(
+    merchantDb.collection('commerce_orders').doc('ord1').update({
+      status: 'confirmed',
+      updatedAt: tsNow(),
+    })
+  );
+  await assertSucceeds(
+    merchantDb.collection('commerce_orders').doc('ord1').update({
+      status: 'completed',
+      updatedAt: tsNow(),
+    })
+  );
+  await assertFails(merchantDb.collection('commerce_orders').doc('ord1').delete());
 });
 
 test('Unknown top-level collection denied', async () => {
   const rider1Db = dbFor('rider1', 'maria@gmail.com');
-  await assertFails(getDoc(doc(rider1Db, 'secrets', 'doc1')));
+  await assertFails(rider1Db.collection('secrets').doc('doc1').get());
 });

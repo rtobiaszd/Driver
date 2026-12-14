@@ -22,15 +22,19 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -75,6 +79,7 @@ import com.example.features.account.AccountScreen
 import com.example.features.activity.ActivityScreen
 import com.example.features.auth.ClientFriendGateScreen
 import com.example.features.auth.GoogleSignInScreen
+import com.example.features.commerce.CommerceAdminScreen
 import com.example.features.driver.DriverAdminScreen
 import com.example.features.home.HomeScreen
 import com.example.features.home.NearbyDriversScreen
@@ -82,6 +87,7 @@ import com.example.features.ride.RideFlowOverlay
 import com.example.features.services.ServicesScreen
 import com.example.firebase.GoogleAuthManager
 import com.example.firebase.UberFirestoreRepository
+import com.example.model.CommerceTab
 import com.example.model.DriverTab
 import com.example.model.MainTab
 import com.example.model.RidePhase
@@ -419,6 +425,82 @@ fun UberRootApp(
         UberModalHost(uiState = uiState, viewModel = viewModel)
       }
     }
+    UserRole.CommerceAdmin -> {
+      Scaffold(
+        containerColor = UberColors.White,
+        contentWindowInsets = WindowInsets.navigationBars,
+        bottomBar = {
+          NavigationBar(
+            containerColor = UberColors.White,
+            tonalElevation = 2.dp,
+          ) {
+            val pendingOrdersCount = uiState.liveCommerceOrders.count { it.status in listOf("pending", "confirmed", "preparing") }
+            val commerceTabs =
+              listOf(
+                Triple(CommerceTab.Orders, "Pedidos", Pair(Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong)),
+                Triple(CommerceTab.Catalog, "Catálogo", Pair(Icons.Filled.Inventory2, Icons.Outlined.Inventory2)),
+                Triple(CommerceTab.Profile, "Minha Loja", Pair(Icons.Filled.Storefront, Icons.Outlined.Storefront)),
+              )
+            commerceTabs.forEach { (tab, label, icons) ->
+              val selected = uiState.commerceTab == tab
+              val badgeCount = if (tab == CommerceTab.Orders) pendingOrdersCount else 0
+              NavigationBarItem(
+                selected = selected,
+                onClick = { viewModel.selectCommerceTab(tab) },
+                icon = {
+                  if (badgeCount > 0) {
+                    BadgedBox(
+                      badge = {
+                        Badge(containerColor = UberColors.EcoGreen, contentColor = UberColors.White) {
+                          Text("$badgeCount")
+                        }
+                      },
+                    ) {
+                      Icon(
+                        imageVector = if (selected) icons.first else icons.second,
+                        contentDescription = label,
+                      )
+                    }
+                  } else {
+                    Icon(
+                      imageVector = if (selected) icons.first else icons.second,
+                      contentDescription = label,
+                    )
+                  }
+                },
+                label = {
+                  Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                      fontSize = 11.sp,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                  )
+                },
+                colors =
+                  NavigationBarItemDefaults.colors(
+                    selectedIconColor = UberColors.Black,
+                    selectedTextColor = UberColors.Black,
+                    unselectedIconColor = UberColors.SecondaryText,
+                    unselectedTextColor = UberColors.SecondaryText,
+                    indicatorColor = Color.Transparent,
+                  ),
+                modifier = Modifier.testTag("commerce_tab_${label.lowercase().replace(" ", "_")}"),
+              )
+            }
+          }
+        },
+      ) { innerPadding ->
+        CommerceAdminScreen(
+          uiState = uiState,
+          viewModel = viewModel,
+          contentPadding = innerPadding,
+          onSignOutClick = onSignOutClick,
+        )
+      }
+      UberModalHost(uiState = uiState, viewModel = viewModel)
+    }
   }
 
   val pendingUpdate = uiState.availableAppUpdate
@@ -434,19 +516,11 @@ fun UberRootApp(
         )
       },
       text = {
-        Column {
-          Text(
-            text = "Origem: ${pendingUpdate.sourceLabel}",
-            style = MaterialTheme.typography.labelMedium,
-            color = UberColors.UberBlue,
-          )
-          Spacer(Modifier.height(6.dp))
-          Text(
-            text = pendingUpdate.releaseNotes.ifBlank { "Nova versão disponível para instalação." },
-            style = MaterialTheme.typography.bodyMedium,
-            color = UberColors.SecondaryText,
-          )
-        }
+        Text(
+          text = pendingUpdate.releaseNotes.ifBlank { "Nova versão disponível para instalação." },
+          style = MaterialTheme.typography.bodyMedium,
+          color = UberColors.SecondaryText,
+        )
       },
       confirmButton = {
         Button(
@@ -454,7 +528,7 @@ fun UberRootApp(
           colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
           modifier = Modifier.testTag("confirm_auto_update_button"),
         ) {
-          Text("Atualizar Agora")
+          Text("Atualizar")
         }
       },
       dismissButton = {

@@ -132,12 +132,82 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["versionCode", "versionName", "autoUpdateEnabled", "updatedAt"]
+    },
+    "Commerce": {
+      "title": "Commerce",
+      "description": "Local Matinhos commerce account (food, market, hotel/inn, service) owned by a merchant user.",
+      "type": "object",
+      "properties": {
+        "commerceId": { "type": "string" },
+        "ownerEmail": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["food", "market", "hotel", "service"] },
+        "description": { "type": "string" },
+        "neighborhood": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "pixKey": { "type": "string" },
+        "deliveryFeeBrl": { "type": "number" },
+        "etaMinutes": { "type": "number" },
+        "rating": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commerceId", "name", "category", "phone", "isActive", "createdAt", "updatedAt"]
+    },
+    "CommerceItem": {
+      "title": "CommerceItem",
+      "description": "Menu item, grocery product, or hotel/inn room offered by a Matinhos commerce.",
+      "type": "object",
+      "properties": {
+        "commerceId": { "type": "string" },
+        "commerceName": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["menu", "grocery", "room", "service"] },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "priceBrl": { "type": "number" },
+        "isAvailable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commerceId", "commerceName", "itemType", "name", "priceBrl", "isAvailable", "createdAt", "updatedAt"]
+    },
+    "CommerceOrder": {
+      "title": "CommerceOrder",
+      "description": "Customer food/grocery order or hotel/inn reservation placed to a Matinhos commerce.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "commerceId": { "type": "string" },
+        "commerceName": { "type": "string" },
+        "commerceCategory": { "type": "string", "enum": ["food", "market", "hotel", "service"] },
+        "orderType": { "type": "string", "enum": ["delivery", "pickup", "reservation"] },
+        "itemsSummary": { "type": "string" },
+        "totalBrl": { "type": "number" },
+        "deliveryAddress": { "type": "string" },
+        "checkInDate": { "type": "string" },
+        "checkOutDate": { "type": "string" },
+        "guestsCount": { "type": "number" },
+        "notes": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "needsDriverDelivery": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "preparing", "out_for_delivery", "completed", "cancelled"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "commerceId", "commerceName", "orderType", "itemsSummary", "totalBrl", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user profile and active client/driver preference."
+      "description": "Private user profile and active client/driver/commerce preference."
     },
     "/authorized_drivers/{emailDoc}": {
       "schema": { "$ref": "#/entities/AuthorizedDriver" },
@@ -157,7 +227,19 @@
     },
     "/app_config/{docId}": {
       "schema": { "$ref": "#/entities/AppRelease" },
-      "description": "Latest app release config for automatic OTA/Git update notifications."
+      "description": "Latest app release config for automatic OTA update notifications."
+    },
+    "/commerces/{commerceId}": {
+      "schema": { "$ref": "#/entities/Commerce" },
+      "description": "Matinhos commerce directory (lanchonetes, mercados, hotéis e pousadas)."
+    },
+    "/commerce_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CommerceItem" },
+      "description": "Catalog items and hotel rooms offered by registered Matinhos commerces."
+    },
+    "/commerce_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CommerceOrder" },
+      "description": "Real-time food/grocery orders and hotel/inn reservations."
     }
   }
 }

@@ -245,3 +245,139 @@ data class FirestoreAppRelease(
   )
 }
 
+@Keep
+@IgnoreExtraProperties
+data class FirestoreCommerce(
+  @DocumentId val id: String = "",
+  val commerceId: String = "",
+  val ownerEmail: String = "",
+  val name: String = "",
+  val category: String = "food", // food, market, hotel, service
+  val description: String = "",
+  val neighborhood: String = "Matinhos",
+  val address: String = "",
+  val phone: String = "",
+  val pixKey: String = "",
+  val deliveryFeeBrl: Double = 5.0,
+  val etaMinutes: Int = 30,
+  val rating: Double = 5.0,
+  @get:PropertyName("isActive")
+  @set:PropertyName("isActive")
+  var isActive: Boolean = true,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+) {
+  fun toCreateMap(): Map<String, Any> = mapOf(
+    "commerceId" to commerceId,
+    "ownerEmail" to ownerEmail.trim().lowercase().take(160),
+    "name" to name.trim().ifBlank { "Comércio Matinhos" }.take(100),
+    "category" to if (category in listOf("food", "market", "hotel", "service")) category else "food",
+    "description" to description.trim().take(300),
+    "neighborhood" to neighborhood.trim().ifBlank { "Matinhos" }.take(80),
+    "address" to address.trim().take(160),
+    "phone" to phone.filter { it.isDigit() }.take(30),
+    "pixKey" to pixKey.trim().take(160),
+    "deliveryFeeBrl" to deliveryFeeBrl.coerceIn(0.0, 200.0),
+    "etaMinutes" to etaMinutes.coerceIn(1, 240),
+    "rating" to rating.coerceIn(1.0, 5.0),
+    "isActive" to isActive,
+    "createdAt" to FieldValue.serverTimestamp(),
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+
+  fun toUpdateMap(existingCreatedAt: Any): Map<String, Any> = mapOf(
+    "commerceId" to commerceId,
+    "ownerEmail" to ownerEmail.trim().lowercase().take(160),
+    "name" to name.trim().ifBlank { "Comércio Matinhos" }.take(100),
+    "category" to if (category in listOf("food", "market", "hotel", "service")) category else "food",
+    "description" to description.trim().take(300),
+    "neighborhood" to neighborhood.trim().ifBlank { "Matinhos" }.take(80),
+    "address" to address.trim().take(160),
+    "phone" to phone.filter { it.isDigit() }.take(30),
+    "pixKey" to pixKey.trim().take(160),
+    "deliveryFeeBrl" to deliveryFeeBrl.coerceIn(0.0, 200.0),
+    "etaMinutes" to etaMinutes.coerceIn(1, 240),
+    "rating" to rating.coerceIn(1.0, 5.0),
+    "isActive" to isActive,
+    "createdAt" to existingCreatedAt,
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreCommerceItem(
+  @DocumentId val id: String = "",
+  val commerceId: String = "",
+  val commerceName: String = "",
+  val itemType: String = "menu", // menu, grocery, room, service
+  val name: String = "",
+  val description: String = "",
+  val priceBrl: Double = 0.0,
+  @get:PropertyName("isAvailable")
+  @set:PropertyName("isAvailable")
+  var isAvailable: Boolean = true,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+) {
+  fun toCreateMap(): Map<String, Any> = mapOf(
+    "commerceId" to commerceId,
+    "commerceName" to commerceName.trim().take(100),
+    "itemType" to if (itemType in listOf("menu", "grocery", "room", "service")) itemType else "menu",
+    "name" to name.trim().ifBlank { "Item" }.take(100),
+    "description" to description.trim().take(240),
+    "priceBrl" to priceBrl.coerceIn(0.0, 50000.0),
+    "isAvailable" to isAvailable,
+    "createdAt" to FieldValue.serverTimestamp(),
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreCommerceOrder(
+  @DocumentId val id: String = "",
+  val customerId: String = "",
+  val customerName: String = "",
+  val customerPhone: String = "",
+  val commerceId: String = "",
+  val commerceName: String = "",
+  val commerceCategory: String = "food",
+  val orderType: String = "delivery", // delivery, pickup, reservation
+  val itemsSummary: String = "",
+  val totalBrl: Double = 0.0,
+  val deliveryAddress: String = "",
+  val checkInDate: String = "",
+  val checkOutDate: String = "",
+  val guestsCount: Int = 1,
+  val notes: String = "",
+  val paymentMethod: String = "Pix Direto",
+  val needsDriverDelivery: Boolean = false,
+  val status: String = "pending", // pending, confirmed, preparing, out_for_delivery, completed, cancelled
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+) {
+  fun toCreateMap(): Map<String, Any> = mapOf(
+    "customerId" to customerId,
+    "customerName" to customerName.ifBlank { "Cliente" }.take(100),
+    "customerPhone" to customerPhone.filter { it.isDigit() }.take(30),
+    "commerceId" to commerceId,
+    "commerceName" to commerceName.take(100),
+    "commerceCategory" to if (commerceCategory in listOf("food", "market", "hotel", "service")) commerceCategory else "food",
+    "orderType" to if (orderType in listOf("delivery", "pickup", "reservation")) orderType else "delivery",
+    "itemsSummary" to itemsSummary.take(500),
+    "totalBrl" to totalBrl.coerceAtLeast(0.0),
+    "deliveryAddress" to deliveryAddress.take(200),
+    "checkInDate" to checkInDate.take(40),
+    "checkOutDate" to checkOutDate.take(40),
+    "guestsCount" to guestsCount.coerceIn(1, 20),
+    "notes" to notes.take(300),
+    "paymentMethod" to paymentMethod.take(60),
+    "needsDriverDelivery" to needsDriverDelivery,
+    "status" to "pending",
+    "createdAt" to FieldValue.serverTimestamp(),
+    "updatedAt" to FieldValue.serverTimestamp(),
+  )
+}
+
+

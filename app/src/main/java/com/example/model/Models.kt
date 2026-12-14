@@ -1,10 +1,13 @@
 package com.example.model
 
+import com.example.firebase.FirestoreCommerce
+
 data class LatLng(val lat: Double, val lon: Double)
 
 enum class UserRole {
   Client,
   DriverAdmin,
+  CommerceAdmin,
 }
 
 enum class MainTab {
@@ -25,6 +28,19 @@ enum class DriverTab {
   Rides,
   Clients,
   Settings,
+}
+
+enum class CommerceTab {
+  Orders,
+  Catalog,
+  Profile,
+}
+
+enum class CommerceCategoryFilter(val key: String, val label: String) {
+  All("all", "Tudo"),
+  Food("food", "Comida"),
+  Market("market", "Mercearias"),
+  Hotel("hotel", "Hotéis & Pousadas"),
 }
 
 enum class RidePhase {
@@ -62,6 +78,9 @@ enum class ServiceIconKey {
   Hourly,
   Shuttle,
   TwoWheels,
+  Food,
+  Market,
+  Store,
 }
 
 data class Rider(
@@ -164,6 +183,8 @@ sealed interface ActiveSheetModal {
   data object AddRide : ActiveSheetModal
   data object ManageFriends : ActiveSheetModal
   data object BecomeDriverCheckout : ActiveSheetModal
+  data class CommerceStoreDetail(val commerce: FirestoreCommerce) : ActiveSheetModal
+  data object BecomeCommerceSetup : ActiveSheetModal
 }
 
 data class WhatsAppRideRequest(
