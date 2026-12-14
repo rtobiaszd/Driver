@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.components.PaymentIntermediaryNotice
 import com.example.data.LocationService
 import com.example.theme.Brand
 import com.example.theme.UberColors
@@ -160,7 +161,9 @@ fun ConfirmPickupSheet(uiState: UberUiState, viewModel: UberViewModel) {
       )
     }
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(10.dp))
+    PaymentIntermediaryNotice(compact = true)
+    Spacer(Modifier.height(12.dp))
     Button(
       onClick = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)

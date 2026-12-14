@@ -474,6 +474,80 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `mandatory phone registration is enforced for client, driver, and commerce roles`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    // Clear any saved prefs for clean test
+    com.example.data.DriverPreferences.getPrefs(app).edit().clear().commit()
+
+    // 1. Client phone registration
+    val clientVm = UberViewModel(app, userId = "client_phone_test", userEmail = "cliente@matinhos.com")
+    assertFalse(clientVm.uiState.value.hasValidClientPhone)
+    assertFalse(clientVm.saveClientPhoneRegistration("João", "12345"))
+    assertTrue(clientVm.uiState.value.clientPhoneNotice?.contains("obrigatório", ignoreCase = true) == true)
+
+    val dummyStore = com.example.firebase.FirestoreCommerce(
+      id = "store_1",
+      commerceId = "store_1",
+      name = "Lanchonete Caiobá",
+      phone = "41999990000",
+    )
+    clientVm.placeCommerceOrder(
+      commerce = dummyStore,
+      orderType = "delivery",
+      itemsSummary = "1x X-Salada",
+      totalBrl = 25.0,
+      deliveryAddress = "Av. Atlântica, 100",
+    )
+    assertEquals(com.example.model.ActiveSheetModal.EditClientPhone, clientVm.uiState.value.activeModal)
+    assertTrue(clientVm.uiState.value.liveCustomerOrders.isEmpty())
+
+    assertTrue(clientVm.saveClientPhoneRegistration("João", "(41) 99988-7766"))
+    assertTrue(clientVm.uiState.value.hasValidClientPhone)
+    assertEquals("41999887766", clientVm.uiState.value.rider.phone)
+
+    // 2. Driver phone enforcement (PIX request + profile save + admin authorization)
+    val pixCandidateVm = UberViewModel(app, userId = "driver_pix_test", userEmail = "drv@matinhos.com")
+    pixCandidateVm.requestDriverActivationViaPix("123")
+    assertTrue(pixCandidateVm.uiState.value.driverPixRequestNotice?.contains("Obrigatório") == true)
+    assertFalse(pixCandidateVm.uiState.value.isAuthorizedDriver)
+
+    val driverVm = UberViewModel(app, userId = "driver_phone_test", userEmail = "drv@matinhos.com", initialPreLoginRole = "driver")
+    driverVm.updateDriverProfile(name = "Pedro", phone = "999", vehicle = "Gol", plate = "ABC1234")
+    assertTrue(driverVm.uiState.value.firebaseSyncError?.contains("obrigatório", ignoreCase = true) == true)
+
+    // 3. Lojista phone enforcement (PIX request + profile save + admin authorization)
+    val shopVm = UberViewModel(app, userId = "shop_phone_test", userEmail = "loja@matinhos.com", initialPreLoginRole = "commerce")
+    shopVm.requestCommerceActivationViaPix("1234", "Mercado Sol", "market")
+    assertTrue(shopVm.uiState.value.commercePixRequestNotice?.contains("Obrigatório") == true)
+
+    shopVm.saveCommerceProfile(
+      name = "Mercado Sol",
+      category = "market",
+      description = "Mercearia",
+      neighborhood = "Caiobá",
+      address = "Rua A, 10",
+      phone = "123",
+      pixKey = "loja@matinhos.com",
+      deliveryFeeBrl = 5.0,
+      etaMinutes = 25,
+      isActive = true,
+    )
+    assertTrue(shopVm.uiState.value.commerceNotice?.contains("obrigatório", ignoreCase = true) == true)
+
+    val adminVm = UberViewModel(app, userEmail = "sb4fun88@gmail.com")
+    adminVm.authorizeDriverByAdmin("drv@matinhos.com", "12345")
+    assertTrue(adminVm.uiState.value.adminAuthNotice?.contains("obrigatório", ignoreCase = true) == true)
+    adminVm.authorizeCommerceByAdmin("loja@matinhos.com", "12345")
+    assertTrue(adminVm.uiState.value.adminCommerceAuthNotice?.contains("obrigatório", ignoreCase = true) == true)
+
+    // 4. Intermediary / no payment gateway notice check
+    val disclaimer = com.example.theme.Brand.Copy.PAYMENT_INTERMEDIARY_NOTICE.lowercase()
+    assertTrue(disclaimer.contains("intermediário"))
+    assertTrue(disclaimer.contains("gateway"))
+    assertTrue(disclaimer.contains("não nos responsabilizamos"))
+  }
+
+  @Test
   fun `launch MainActivity without crash`() {
     val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
     org.junit.Assert.assertNotNull(controller.get())

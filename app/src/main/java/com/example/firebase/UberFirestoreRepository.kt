@@ -127,8 +127,8 @@ class UberFirestoreRepository(context: Context) {
     require(normalizedEmail.contains("@") && normalizedEmail.contains(".")) {
       "Informe um e-mail válido."
     }
-    require(cleanPhone.length >= 8) {
-      "Informe um número de telefone/WhatsApp válido com DDD."
+    require(cleanPhone.length >= 10) {
+      "Informe um número de telefone/WhatsApp válido com DDD (mín. 10 dígitos)."
     }
     val docRef = db.collection("authorized_drivers").document(normalizedEmail)
     val existing = docRef.get().await()
@@ -212,8 +212,8 @@ class UberFirestoreRepository(context: Context) {
     require(normalizedEmail.contains("@") && normalizedEmail.contains(".")) {
       "Informe um e-mail válido."
     }
-    require(cleanPhone.length >= 8) {
-      "Informe um número de telefone/WhatsApp válido com DDD."
+    require(cleanPhone.length >= 10) {
+      "Informe um número de telefone/WhatsApp válido com DDD (mín. 10 dígitos)."
     }
     val docRef = db.collection("authorized_commerces").document(normalizedEmail)
     val existing = docRef.get().await()

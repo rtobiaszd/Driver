@@ -20,6 +20,16 @@ object DriverPreferences {
   private const val KEY_DRIVER_PLAN_EXPIRES_AT = "driver_plan_expires_at"
   private const val KEY_COMMERCE_PLAN_EXPIRES_AT = "commerce_plan_expires_at"
   private const val KEY_LAST_INSTALLED_UPDATE_SHA = "last_installed_update_sha"
+  private const val KEY_CLIENT_PHONE = "client_phone"
+
+  fun getClientPhone(context: Context): String {
+    return getPrefs(context).getString(KEY_CLIENT_PHONE, "") ?: ""
+  }
+
+  fun setClientPhone(context: Context, phone: String) {
+    val cleanPhone = phone.filter { it.isDigit() }
+    getPrefs(context).edit().putString(KEY_CLIENT_PHONE, cleanPhone).apply()
+  }
 
   fun getLastInstalledUpdateSha(context: Context): String {
     return getPrefs(context).getString(KEY_LAST_INSTALLED_UPDATE_SHA, "") ?: ""

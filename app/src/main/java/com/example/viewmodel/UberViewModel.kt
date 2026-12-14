@@ -170,7 +170,13 @@ data class UberUiState(
   val liveCommerceOrders: List<FirestoreCommerceOrder> = emptyList(),
   val isSavingCommerce: Boolean = false,
   val commerceNotice: String? = null,
+  val isUserProfileLoaded: Boolean = false,
+  val requiresMandatoryClientPhone: Boolean = false,
+  val clientPhoneNotice: String? = null,
 ) {
+  val hasValidClientPhone: Boolean
+    get() = rider.phone.filter { it.isDigit() }.length >= 10
+
   val pendingAdminPixRequests: List<FirestorePixRequest>
     get() = adminPixRequests.filter { it.status == "pending" }
 
@@ -286,12 +292,18 @@ class UberViewModel @JvmOverloads constructor(
       else -> UserRole.Client
     }
 
+  private val savedClientPhone = DriverPreferences.getClientPhone(application).filter { it.isDigit() }
+  private val initialRiderPhone = savedClientPhone.ifBlank {
+    if (repository == null) dataSource.getRider().phone.filter { it.isDigit() } else ""
+  }
+
   private val _uiState =
     MutableStateFlow(
       UberUiState(
         rider = dataSource.getRider().copy(
           id = userId ?: "rider_client",
           name = initialUserName.ifBlank { "Cliente" },
+          phone = initialRiderPhone,
           email = normalizedEmail,
         ),
         places = dataSource.getPlaces(),
@@ -315,6 +327,8 @@ class UberViewModel @JvmOverloads constructor(
         apkDownloadUrl = DriverPreferences.getApkDownloadUrl(application),
         hideDriverEarnings = DriverPreferences.isDriverEarningsHidden(application),
         requiresAcceptedFriendGate = (repository != null),
+        isUserProfileLoaded = (repository == null),
+        requiresMandatoryClientPhone = (repository != null),
       ),
     )
   val uiState: StateFlow<UberUiState> = _uiState.asStateFlow()
@@ -448,7 +462,12 @@ class UberViewModel @JvmOverloads constructor(
       repo.observeUserProfile(uid).collect { profile ->
         if (profile != null) {
           val resolvedName = profile.displayName.ifBlank { initialUserName.ifBlank { "Cliente" } }
-          val resolvedPhone = profile.phone.ifBlank { _uiState.value.rider.phone }
+          val profilePhoneDigits = profile.phone.filter { it.isDigit() }
+          val currentPhoneDigits = _uiState.value.rider.phone.filter { it.isDigit() }
+          val resolvedPhone = if (profilePhoneDigits.length >= 10) profilePhoneDigits else currentPhoneDigits
+          if (resolvedPhone.length >= 10) {
+            DriverPreferences.setClientPhone(getApplication(), resolvedPhone)
+          }
           val liveSavedMode = DriverPreferences.getAppMode(getApplication())
           val canBeDriver = _uiState.value.isAuthorizedDriver
           val canBeCommerce = _uiState.value.isAuthorizedCommerce
@@ -467,9 +486,12 @@ class UberViewModel @JvmOverloads constructor(
             state.copy(
               rider = state.rider.copy(id = uid, name = resolvedName, phone = resolvedPhone, email = normalizedEmail),
               userRole = nextRole,
+              isUserProfileLoaded = true,
             )
           }
           syncDriverOnlineService()
+        } else {
+          _uiState.update { it.copy(isUserProfileLoaded = true) }
         }
       }
     }
@@ -922,6 +944,14 @@ class UberViewModel @JvmOverloads constructor(
     }
     val normalized = email.trim().lowercase()
     val cleanPhone = phone.filter { it.isDigit() }
+    if (!normalized.contains("@") || !normalized.contains(".")) {
+      _uiState.update { it.copy(adminAuthNotice = "Informe um e-mail Google válido do motorista.") }
+      return
+    }
+    if (cleanPhone.length < 10) {
+      _uiState.update { it.copy(adminAuthNotice = "Cadastro obrigatório: informe o telefone/WhatsApp do motorista com DDD (mín. 10 dígitos).") }
+      return
+    }
     val repo = repository
     if (repo == null) {
       val fakeAuth = FirestoreAuthorizedDriver(
@@ -990,6 +1020,14 @@ class UberViewModel @JvmOverloads constructor(
     }
     val normalized = email.trim().lowercase()
     val cleanPhone = phone.filter { it.isDigit() }
+    if (!normalized.contains("@") || !normalized.contains(".")) {
+      _uiState.update { it.copy(adminCommerceAuthNotice = "Informe um e-mail Google válido do lojista.") }
+      return
+    }
+    if (cleanPhone.length < 10) {
+      _uiState.update { it.copy(adminCommerceAuthNotice = "Cadastro obrigatório: informe o telefone/WhatsApp do lojista com DDD (mín. 10 dígitos).") }
+      return
+    }
     val cleanStoreName = storeName.trim()
     val repo = repository
     if (repo == null) {
@@ -1369,6 +1407,17 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun sendFriendRequest(driver: FirestoreDriver, addedVia: String) {
+    val curState = _uiState.value
+    if (curState.rider.phone.filter { it.isDigit() }.length < 10) {
+      _uiState.update {
+        it.copy(
+          driverJoinError = "Cadastre seu telefone/WhatsApp com DDD antes de adicionar um motorista amigo.",
+          clientPhoneNotice = "Cadastro obrigatório: informe seu telefone/WhatsApp com DDD.",
+          activeModal = ActiveSheetModal.EditClientPhone,
+        )
+      }
+      return
+    }
     val repo = repository ?: return
     val uid = userId ?: return
     viewModelScope.launch {
@@ -1614,9 +1663,13 @@ class UberViewModel @JvmOverloads constructor(
       _uiState.update { it.copy(commerceNotice = "Informe o nome do comércio, lanchonete, loja ou pousada.") }
       return
     }
-    if (cleanPhone.length < 8) {
-      _uiState.update { it.copy(commerceNotice = "Informe um WhatsApp válido com DDD.") }
+    if (cleanPhone.length < 10) {
+      _uiState.update { it.copy(commerceNotice = "Cadastro obrigatório: informe um WhatsApp válido com DDD (mín. 10 dígitos).") }
       return
+    }
+    if (_uiState.value.rider.phone.filter { it.isDigit() }.length < 10) {
+      DriverPreferences.setClientPhone(getApplication(), cleanPhone)
+      _uiState.update { state -> state.copy(rider = state.rider.copy(phone = cleanPhone)) }
     }
     val uid = userId ?: "local_commerce"
     val existingProfile = _uiState.value.myCommerceProfile
@@ -1810,12 +1863,23 @@ class UberViewModel @JvmOverloads constructor(
     paymentMethod: String = "Pix Direto",
     needsDriverDelivery: Boolean = false,
   ) {
+    val customerPhone = _uiState.value.rider.phone.filter { it.isDigit() }
+    if (customerPhone.length < 10) {
+      _uiState.update {
+        it.copy(
+          commerceNotice = "Cadastro obrigatório: informe seu telefone/WhatsApp com DDD antes de fazer pedidos.",
+          clientPhoneNotice = "Informe seu telefone/WhatsApp com DDD para que a loja possa falar com você.",
+          activeModal = ActiveSheetModal.EditClientPhone,
+        )
+      }
+      return
+    }
     val uid = userId ?: _uiState.value.rider.id
     val order = FirestoreCommerceOrder(
       id = "ord_${System.currentTimeMillis()}",
       customerId = uid,
       customerName = _uiState.value.rider.name.ifBlank { "Cliente Matinhos" },
-      customerPhone = _uiState.value.rider.phone,
+      customerPhone = customerPhone,
       commerceId = commerce.commerceId.ifBlank { commerce.id },
       commerceName = commerce.name,
       commerceCategory = commerce.category,
@@ -2135,14 +2199,19 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun requestDriverActivationViaPix(phone: String = "") {
-    val cleanPhone = phone.filter { it.isDigit() }
-    if (cleanPhone.isNotBlank()) {
-      _uiState.update { state ->
-        state.copy(
-          rider = state.rider.copy(phone = cleanPhone),
-          driverWhatsAppNumber = cleanPhone,
-        )
+    val cleanPhone = phone.filter { it.isDigit() }.ifBlank { _uiState.value.rider.phone.filter { it.isDigit() } }
+    if (cleanPhone.length < 10) {
+      _uiState.update {
+        it.copy(driverPixRequestNotice = "Obrigatório informar seu telefone/WhatsApp com DDD (mín. 10 dígitos) antes de solicitar.")
       }
+      return
+    }
+    DriverPreferences.setClientPhone(getApplication(), cleanPhone)
+    _uiState.update { state ->
+      state.copy(
+        rider = state.rider.copy(phone = state.rider.phone.ifBlank { cleanPhone }),
+        driverWhatsAppNumber = cleanPhone,
+      )
     }
     val notice = "✓ Solicitação enviada! O administrador irá conferir o PIX de R$ 50,00 em r.tobias@hotmail.com.br e liberar seus 30 dias de motorista."
     val req = FirestorePixRequest(
@@ -2150,7 +2219,7 @@ class UberViewModel @JvmOverloads constructor(
       userId = userId ?: "local",
       email = normalizedEmail.ifBlank { _uiState.value.rider.email },
       userName = _uiState.value.rider.name.ifBlank { _uiState.value.currentUserName },
-      phone = cleanPhone.ifBlank { _uiState.value.rider.phone },
+      phone = cleanPhone,
       requestType = "driver",
       amountBrl = 50.0,
       pixKey = "r.tobias@hotmail.com.br",
@@ -2175,7 +2244,7 @@ class UberViewModel @JvmOverloads constructor(
           repository.saveUserProfile(
             uid = uid,
             displayName = _uiState.value.rider.name,
-            phone = cleanPhone.ifBlank { _uiState.value.rider.phone },
+            phone = cleanPhone,
             role = "passenger_pending_pix",
             linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
           )
@@ -2220,11 +2289,16 @@ class UberViewModel @JvmOverloads constructor(
     storeName: String = "",
     storeCategory: String = "food",
   ) {
-    val cleanPhone = phone.filter { it.isDigit() }
-    if (cleanPhone.isNotBlank()) {
-      _uiState.update { state ->
-        state.copy(rider = state.rider.copy(phone = cleanPhone))
+    val cleanPhone = phone.filter { it.isDigit() }.ifBlank { _uiState.value.rider.phone.filter { it.isDigit() } }
+    if (cleanPhone.length < 10) {
+      _uiState.update {
+        it.copy(commercePixRequestNotice = "Obrigatório informar o telefone/WhatsApp com DDD (mín. 10 dígitos) antes de solicitar.")
       }
+      return
+    }
+    DriverPreferences.setClientPhone(getApplication(), cleanPhone)
+    _uiState.update { state ->
+      state.copy(rider = state.rider.copy(phone = state.rider.phone.ifBlank { cleanPhone }))
     }
     val notice = "✓ Solicitação enviada! O administrador irá conferir o PIX de R$ 50,00 em r.tobias@hotmail.com.br e liberar seu painel de Lojista."
     val req = FirestorePixRequest(
@@ -2232,7 +2306,7 @@ class UberViewModel @JvmOverloads constructor(
       userId = userId ?: "local",
       email = normalizedEmail.ifBlank { _uiState.value.rider.email },
       userName = _uiState.value.rider.name.ifBlank { _uiState.value.currentUserName },
-      phone = cleanPhone.ifBlank { _uiState.value.rider.phone },
+      phone = cleanPhone,
       requestType = "commerce",
       storeName = storeName.trim(),
       storeCategory = storeCategory,
@@ -2259,7 +2333,7 @@ class UberViewModel @JvmOverloads constructor(
           repository.saveUserProfile(
             uid = uid,
             displayName = _uiState.value.rider.name,
-            phone = cleanPhone.ifBlank { _uiState.value.rider.phone },
+            phone = cleanPhone,
             role = "commerce_pending_pix",
             linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
           )
@@ -2268,10 +2342,24 @@ class UberViewModel @JvmOverloads constructor(
     }
   }
 
-  fun updateRiderProfile(name: String, email: String, phone: String) {
+  fun saveClientPhoneRegistration(name: String, phone: String): Boolean {
+    val cleanPhone = phone.filter { it.isDigit() }.take(15)
+    if (cleanPhone.length < 10) {
+      _uiState.update {
+        it.copy(clientPhoneNotice = "Cadastro obrigatório: informe seu telefone/WhatsApp com DDD (mín. 10 dígitos, ex: 41999990000).")
+      }
+      return false
+    }
+    val cleanName = name.trim().ifBlank { _uiState.value.rider.name }.ifBlank { "Cliente" }
+    DriverPreferences.setClientPhone(getApplication(), cleanPhone)
     _uiState.update { state ->
       state.copy(
-        rider = state.rider.copy(name = name, email = email, phone = phone),
+        rider = state.rider.copy(name = cleanName, phone = cleanPhone),
+        clientPhoneNotice = null,
+        firebaseSyncError = null,
+        commerceNotice = null,
+        driverJoinError = null,
+        activeModal = if (state.activeModal == ActiveSheetModal.EditClientPhone) ActiveSheetModal.None else state.activeModal,
       )
     }
     val uid = userId
@@ -2279,8 +2367,42 @@ class UberViewModel @JvmOverloads constructor(
       viewModelScope.launch {
         repository.saveUserProfile(
           uid = uid,
-          displayName = name,
-          phone = phone,
+          displayName = cleanName,
+          phone = cleanPhone,
+          role = when (_uiState.value.userRole) {
+            UserRole.DriverAdmin -> "driver"
+            UserRole.CommerceAdmin -> "commerce"
+            UserRole.SuperAdmin, UserRole.Client -> "passenger"
+          },
+          linkedDriverId = _uiState.value.linkedDriver?.driverId.orEmpty(),
+        )
+      }
+    }
+    return true
+  }
+
+  fun updateRiderProfile(name: String, email: String, phone: String) {
+    val cleanPhone = phone.filter { it.isDigit() }.take(15)
+    if (cleanPhone.length < 10) {
+      _uiState.update {
+        it.copy(clientPhoneNotice = "Cadastro obrigatório: informe seu telefone/WhatsApp com DDD (mín. 10 dígitos).")
+      }
+      return
+    }
+    DriverPreferences.setClientPhone(getApplication(), cleanPhone)
+    _uiState.update { state ->
+      state.copy(
+        rider = state.rider.copy(name = name.trim().ifBlank { state.rider.name }, email = email, phone = cleanPhone),
+        clientPhoneNotice = null,
+      )
+    }
+    val uid = userId
+    if (repository != null && uid != null) {
+      viewModelScope.launch {
+        repository.saveUserProfile(
+          uid = uid,
+          displayName = name.trim().ifBlank { _uiState.value.rider.name },
+          phone = cleanPhone,
           role = when (_uiState.value.userRole) {
             UserRole.DriverAdmin -> "driver"
             UserRole.CommerceAdmin -> "commerce"
@@ -2308,6 +2430,12 @@ class UberViewModel @JvmOverloads constructor(
       return
     }
     val cleanPhone = phone.filter { it.isDigit() }
+    if (cleanPhone.length < 10) {
+      _uiState.update {
+        it.copy(firebaseSyncError = "Cadastro obrigatório: informe seu telefone/WhatsApp com DDD (mín. 10 dígitos).")
+      }
+      return
+    }
     val cleanName = name.trim().ifBlank { "Motorista" }
     val cleanVehicle = vehicle.trim().ifBlank { "Carro" }
     val cleanPlate = plate.trim().uppercase().ifBlank { "---" }
@@ -2316,6 +2444,9 @@ class UberViewModel @JvmOverloads constructor(
     val cleanApkUrl = apkDownloadUrl.trim().take(400)
 
     DriverPreferences.saveDriver(getApplication(), cleanName, cleanPhone, cleanVehicle, cleanPlate, cleanColor, safeRate, cleanApkUrl)
+    if (_uiState.value.rider.phone.filter { it.isDigit() }.length < 10) {
+      DriverPreferences.setClientPhone(getApplication(), cleanPhone)
+    }
     val updatedDriver = DriverPreferences.getDriverInfo(getApplication(), userId ?: "local_driver")
     _uiState.update { state ->
       val updatedProducts = state.products.map { prod ->
@@ -2325,6 +2456,7 @@ class UberViewModel @JvmOverloads constructor(
         )
       }
       state.copy(
+        rider = state.rider.copy(phone = state.rider.phone.ifBlank { cleanPhone }),
         driverWhatsAppNumber = cleanPhone,
         apkDownloadUrl = cleanApkUrl,
         drivers = listOf(updatedDriver),
@@ -2513,6 +2645,15 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun openWhereTo(initialQuery: String = "") {
+    if (repository != null && !_uiState.value.hasValidClientPhone) {
+      _uiState.update {
+        it.copy(
+          clientPhoneNotice = "Cadastro obrigatório: informe seu telefone/WhatsApp com DDD antes de chamar uma corrida.",
+          activeModal = ActiveSheetModal.EditClientPhone,
+        )
+      }
+      return
+    }
     if (repository != null && !_uiState.value.hasAcceptedFriend) {
       _uiState.update {
         it.copy(
@@ -2563,6 +2704,15 @@ class UberViewModel @JvmOverloads constructor(
   }
 
   fun selectDestination(place: Place) {
+    if (repository != null && !_uiState.value.hasValidClientPhone) {
+      _uiState.update {
+        it.copy(
+          clientPhoneNotice = "Cadastro obrigatório: informe seu telefone/WhatsApp com DDD antes de chamar uma corrida.",
+          activeModal = ActiveSheetModal.EditClientPhone,
+        )
+      }
+      return
+    }
     if (repository != null && !_uiState.value.hasAcceptedFriend) {
       _uiState.update {
         it.copy(
@@ -2669,6 +2819,17 @@ class UberViewModel @JvmOverloads constructor(
       flowJob = viewModelScope.launch {
         delay(DemoScript.NORMAL_FINDING_DURATION_MS)
         startDriverArriving(durationMs = DemoScript.NORMAL_APPROACH_DURATION_MS, arriveAtEnd = true)
+      }
+      return
+    }
+
+    if (state.rider.phone.filter { it.isDigit() }.length < 10) {
+      _uiState.update {
+        it.copy(
+          firebaseSyncError = "Cadastro obrigatório: informe seu telefone/WhatsApp com DDD antes de chamar um motorista.",
+          clientPhoneNotice = "Informe seu WhatsApp com DDD para que o motorista possa falar com você.",
+          activeModal = ActiveSheetModal.EditClientPhone,
+        )
       }
       return
     }

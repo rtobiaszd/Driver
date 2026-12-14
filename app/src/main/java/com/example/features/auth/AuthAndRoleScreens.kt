@@ -58,6 +58,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.example.components.PaymentIntermediaryNotice
 import com.example.components.QrCodeScannerDialog
 import com.example.data.Routes
 import com.example.model.LatLng
@@ -148,6 +151,148 @@ fun GoogleSignInScreen(
         color = UberColors.SecondaryText,
         textAlign = TextAlign.Center,
       )
+      Spacer(Modifier.height(14.dp))
+      PaymentIntermediaryNotice(compact = true)
+    }
+  }
+}
+
+@Composable
+fun MandatoryPhoneRegistrationScreen(
+  uiState: UberUiState,
+  viewModel: UberViewModel,
+  onSignOutClick: () -> Unit,
+) {
+  val prefillPhone = remember(
+    uiState.rider.phone,
+    uiState.authorizedDriverRecord?.phone,
+    uiState.authorizedCommerceRecord?.phone,
+  ) {
+    uiState.rider.phone.ifBlank {
+      uiState.authorizedDriverRecord?.phone?.ifBlank { uiState.authorizedCommerceRecord?.phone }
+        ?: uiState.authorizedCommerceRecord?.phone.orEmpty()
+    }
+  }
+  val prefillName = remember(uiState.rider.name, uiState.currentUserName) {
+    uiState.currentUserName.ifBlank { uiState.rider.name.takeIf { it != "Cliente" && it != "Passageiro" } ?: "" }
+  }
+  var nameInput by remember(prefillName) { mutableStateOf(prefillName) }
+  var phoneInput by remember(prefillPhone) { mutableStateOf(prefillPhone) }
+
+  LazyColumn(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(UberColors.White)
+        .statusBarsPadding()
+        .navigationBarsPadding(),
+    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    item {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Box(
+          modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(UberColors.Black),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Filled.Person, contentDescription = "Mytinhos", tint = UberColors.White, modifier = Modifier.size(28.dp))
+        }
+        IconButton(
+          onClick = onSignOutClick,
+          modifier = Modifier.size(48.dp).testTag("mandatory_phone_sign_out_icon"),
+        ) {
+          Icon(Icons.Filled.Logout, contentDescription = "Sair da Conta Google", tint = UberColors.Black)
+        }
+      }
+
+      Spacer(Modifier.height(18.dp))
+      Text(
+        text = "Cadastro Obrigatório",
+        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+        color = UberColors.Black,
+      )
+      Spacer(Modifier.height(6.dp))
+      Text(
+        text = "Para usar o Mytinhos como cliente, motorista ou lojista, é obrigatório cadastrar seu telefone/WhatsApp com DDD para contato direto.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = UberColors.SecondaryText,
+      )
+
+      if (uiState.currentUserEmail.isNotBlank()) {
+        Spacer(Modifier.height(8.dp))
+        Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(10.dp)) {
+          Text(
+            text = "Conta Google: ${uiState.currentUserEmail}",
+            style = MaterialTheme.typography.labelMedium,
+            color = UberColors.Black,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+          )
+        }
+      }
+
+      Spacer(Modifier.height(16.dp))
+      OutlinedTextField(
+        value = nameInput,
+        onValueChange = { nameInput = it },
+        label = { Text("Seu Nome Completo *") },
+        placeholder = { Text("Ex: João Silva") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("mandatory_client_name_input"),
+      )
+
+      Spacer(Modifier.height(10.dp))
+      OutlinedTextField(
+        value = phoneInput,
+        onValueChange = { phoneInput = it.filter { ch -> ch.isDigit() || ch == ' ' || ch == '-' || ch == '(' || ch == ')' || ch == '+' } },
+        label = { Text("Telefone / WhatsApp com DDD * (obrigatório)") },
+        placeholder = { Text("Ex: 41999990000") },
+        supportingText = { Text("Informe DDD + número (mín. 10 dígitos)") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("mandatory_client_phone_input"),
+      )
+
+      if (uiState.clientPhoneNotice != null) {
+        Spacer(Modifier.height(8.dp))
+        Surface(
+          color = UberColors.ErrorRed.copy(alpha = 0.10f),
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = uiState.clientPhoneNotice,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = UberColors.ErrorRed,
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
+      PaymentIntermediaryNotice(compact = false)
+
+      Spacer(Modifier.height(18.dp))
+      Button(
+        onClick = { viewModel.saveClientPhoneRegistration(nameInput, phoneInput) },
+        colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(54.dp).testTag("mandatory_client_phone_save_button"),
+      ) {
+        Text("Confirmar Telefone e Entrar", style = MaterialTheme.typography.titleMedium)
+      }
+
+      Spacer(Modifier.height(10.dp))
+      OutlinedButton(
+        onClick = onSignOutClick,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("mandatory_phone_sign_out_button"),
+      ) {
+        Text("Trocar Conta Google", color = UberColors.Black)
+      }
     }
   }
 }

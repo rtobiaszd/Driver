@@ -60,5 +60,8 @@ object Brand {
     const val HELP = "Ajuda"
     const val WALLET = "Pagamento"
     const val ACTIVITY = "Atividade"
+    const val PAYMENT_INTERMEDIARY_TITLE = "Mytinhos é apenas intermediário"
+    const val PAYMENT_INTERMEDIARY_NOTICE =
+      "O Mytinhos atua apenas como intermediário conectando clientes, motoristas e comércios. Não somos gateway de pagamento e não nos responsabilizamos por pagamentos, cobranças ou valores combinados entre as partes."
   }
 }

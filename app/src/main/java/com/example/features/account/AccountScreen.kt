@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.components.DriverAvatar
+import com.example.components.PaymentIntermediaryNotice
 import com.example.model.ActiveSheetModal
 import com.example.model.DriverTab
 import com.example.model.MainTab
@@ -78,6 +80,13 @@ fun AccountScreen(
         if (hasFriend) "${activeDriver.name} (${activeDriver.vehicleModel} · ${activeDriver.plate})"
         else "Nenhum motorista amigo aceito ainda",
         Icons.Filled.DirectionsCar,
+      ),
+    )
+    add(
+      AccountRowItem(
+        "Meu Telefone / WhatsApp",
+        uiState.rider.phone.ifBlank { "Obrigatório cadastrar com DDD" },
+        Icons.Filled.Phone,
       ),
     )
     add(AccountRowItem("Motoristas Amigos / QR Code", "Adicionar motorista amigo ou escanear QR Code", Icons.Filled.Settings))
@@ -246,6 +255,7 @@ fun AccountScreen(
             .clip(RoundedCornerShape(12.dp))
             .clickable {
               when (row.title) {
+                "Meu Telefone / WhatsApp" -> viewModel.openModal(ActiveSheetModal.EditClientPhone)
                 "Motoristas Amigos / QR Code" -> viewModel.openModal(ActiveSheetModal.ManageFriends)
                 "Painel do Motorista" -> viewModel.chooseDriverMode()
                 "Painel da Loja / Hotel" -> viewModel.openCommerceEntry()
@@ -276,6 +286,11 @@ fun AccountScreen(
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = UberColors.SecondaryText)
       }
       HorizontalDivider(color = UberColors.Divider)
+    }
+
+    item {
+      Spacer(Modifier.height(16.dp))
+      PaymentIntermediaryNotice(compact = false)
     }
   }
 }

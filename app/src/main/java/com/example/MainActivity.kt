@@ -83,6 +83,7 @@ import com.example.features.account.AccountScreen
 import com.example.features.activity.ActivityScreen
 import com.example.features.admin.SuperAdminScreen
 import com.example.features.auth.GoogleSignInScreen
+import com.example.features.auth.MandatoryPhoneRegistrationScreen
 import com.example.features.commerce.CommerceAdminScreen
 import com.example.features.driver.DriverAdminScreen
 import com.example.features.home.HomeScreen
@@ -265,6 +266,15 @@ fun UberRootApp(
   onSignOutClick: () -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+  if (uiState.requiresMandatoryClientPhone && uiState.isUserProfileLoaded && !uiState.hasValidClientPhone) {
+    MandatoryPhoneRegistrationScreen(
+      uiState = uiState,
+      viewModel = viewModel,
+      onSignOutClick = onSignOutClick,
+    )
+    return
+  }
 
   when (uiState.userRole) {
     UserRole.DriverAdmin -> {

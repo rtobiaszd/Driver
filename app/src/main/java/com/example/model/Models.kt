@@ -196,6 +196,7 @@ sealed interface ActiveSheetModal {
   data class CommerceStoreDetail(val commerce: FirestoreCommerce) : ActiveSheetModal
   data object BecomeCommerceCheckout : ActiveSheetModal
   data object BecomeCommerceSetup : ActiveSheetModal
+  data object EditClientPhone : ActiveSheetModal
 }
 
 data class WhatsAppRideRequest(

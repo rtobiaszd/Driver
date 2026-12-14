@@ -61,6 +61,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.components.PaymentIntermediaryNotice
 import com.example.firebase.FirestoreCommerce
 import com.example.theme.UberColors
 import com.example.viewmodel.UberUiState
@@ -433,24 +434,7 @@ fun CommerceStoreDetailSheet(
     }
 
     Spacer(Modifier.height(10.dp))
-    Surface(
-      color = UberColors.SelectedRow,
-      shape = RoundedCornerShape(10.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(Icons.Filled.Storefront, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(
-          text = if (isHotel) "Reservas e atendimento realizados diretamente pelo hotel/pousada." else "Os pedidos e entregas são por conta da própria loja.",
-          style = MaterialTheme.typography.bodySmall,
-          color = UberColors.Black,
-        )
-      }
-    }
+    PaymentIntermediaryNotice(compact = true)
 
     Spacer(Modifier.height(8.dp))
     Text("Pagamento", style = MaterialTheme.typography.labelLarge)
@@ -655,7 +639,9 @@ fun BecomeCommerceCheckoutSheet(
     OutlinedTextField(
       value = userPhoneInput,
       onValueChange = { userPhoneInput = it },
-      label = { Text("WhatsApp da loja / hotel com DDD") },
+      label = { Text("WhatsApp da loja / hotel com DDD * (obrigatório)") },
+      placeholder = { Text("Ex: 41999990000") },
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
       singleLine = true,
       modifier = Modifier.fillMaxWidth().testTag("become_commerce_phone_input"),
     )
@@ -694,23 +680,27 @@ fun BecomeCommerceCheckoutSheet(
     }
 
     if (uiState.commercePixRequestNotice != null || uiState.myPendingCommercePix) {
+      val noticeText = uiState.commercePixRequestNotice
+        ?: "✓ Sua solicitação PIX de R$ 50 já foi enviada e está aguardando conferência do administrador."
+      val isError = noticeText.startsWith("Obrigatório")
       Spacer(Modifier.height(10.dp))
       Surface(
-        color = UberColors.EcoGreen.copy(alpha = 0.12f),
+        color = (if (isError) UberColors.ErrorRed else UberColors.EcoGreen).copy(alpha = 0.12f),
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
-          text = uiState.commercePixRequestNotice
-            ?: "✓ Sua solicitação PIX de R$ 50 já foi enviada e está aguardando conferência do administrador.",
+          text = noticeText,
           style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-          color = UberColors.EcoGreen,
+          color = if (isError) UberColors.ErrorRed else UberColors.EcoGreen,
           modifier = Modifier.padding(12.dp),
         )
       }
     }
 
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(12.dp))
+    PaymentIntermediaryNotice(compact = true)
+    Spacer(Modifier.height(12.dp))
 
     OutlinedButton(
       onClick = {
@@ -841,7 +831,7 @@ fun BecomeCommerceSetupSheet(
       OutlinedTextField(
         value = phone,
         onValueChange = { phone = it },
-        label = { Text("WhatsApp com DDD") },
+        label = { Text("WhatsApp com DDD *") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         singleLine = true,
         modifier = Modifier.weight(1f).testTag("commerce_setup_phone_input"),

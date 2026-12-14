@@ -576,7 +576,7 @@ fun SuperAdminAuthorizeDriversCard(
       OutlinedTextField(
         value = driverPhoneInput,
         onValueChange = { driverPhoneInput = it },
-        label = { Text("Telefone / WhatsApp com DDD") },
+        label = { Text("Telefone / WhatsApp com DDD * (obrigatório)") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("admin_driver_phone_input"),
       )
@@ -594,7 +594,7 @@ fun SuperAdminAuthorizeDriversCard(
       Button(
         onClick = {
           viewModel.authorizeDriverByAdmin(driverEmailInput, driverPhoneInput)
-          if (driverEmailInput.contains("@") && driverPhoneInput.filter { it.isDigit() }.length >= 8) {
+          if (driverEmailInput.contains("@") && driverPhoneInput.filter { it.isDigit() }.length >= 10) {
             driverEmailInput = ""
             driverPhoneInput = ""
           }
@@ -746,7 +746,7 @@ fun SuperAdminAuthorizeCommercesCard(
       OutlinedTextField(
         value = commercePhoneInput,
         onValueChange = { commercePhoneInput = it },
-        label = { Text("Telefone / WhatsApp com DDD") },
+        label = { Text("Telefone / WhatsApp com DDD * (obrigatório)") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("admin_commerce_phone_input"),
       )
@@ -816,7 +816,7 @@ fun SuperAdminAuthorizeCommercesCard(
             storeCategory = commerceCategoryInput,
             storeNeighborhood = commerceNeighborhoodInput,
           )
-          if (commerceEmailInput.contains("@") && commercePhoneInput.filter { it.isDigit() }.length >= 8) {
+          if (commerceEmailInput.contains("@") && commercePhoneInput.filter { it.isDigit() }.length >= 10) {
             commerceEmailInput = ""
             commercePhoneInput = ""
             commerceStoreNameInput = ""

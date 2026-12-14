@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.components.PaymentIntermediaryNotice
 import com.example.features.commerce.commerceCategoryLabel
 import com.example.features.commerce.formatBrl
 import com.example.model.ActiveSheetModal
@@ -324,6 +325,11 @@ fun ServicesScreen(
           }
         }
       }
+    }
+
+    item {
+      Spacer(Modifier.height(6.dp))
+      PaymentIntermediaryNotice(compact = false)
     }
   }
 }

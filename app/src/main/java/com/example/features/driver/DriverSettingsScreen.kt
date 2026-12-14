@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.components.PaymentIntermediaryNotice
 import com.example.data.Routes
 import com.example.model.LatLng
 import com.example.model.UserRole
@@ -187,7 +188,9 @@ fun DriverSettingsScreen(
                     waNumberInput = it
                     saveSuccessMsg = null
                   },
-                  label = { Text("Seu WhatsApp (com DDD, ex: 5541999990000)") },
+                  label = { Text("Seu WhatsApp com DDD * (obrigatório)") },
+                  placeholder = { Text("Ex: 41999990000") },
+                  keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                   singleLine = true,
                   modifier = Modifier.fillMaxWidth().testTag("driver_phone_input"),
                 )
@@ -291,7 +294,9 @@ fun DriverSettingsScreen(
                       pricePerKm = parsedRate,
                       apkDownloadUrl = apkUrlInput,
                     )
-                    saveSuccessMsg = "✓ Perfil e tarifa salvos! QR Code atualizado para seus clientes."
+                    saveSuccessMsg = if (cleanPhone.length >= 10) {
+                      "✓ Perfil e tarifa salvos! QR Code atualizado para seus clientes."
+                    } else null
                   },
                   enabled = !uiState.isSavingDriverProfile,
                   colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
@@ -306,6 +311,8 @@ fun DriverSettingsScreen(
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
+                Spacer(Modifier.height(12.dp))
+                PaymentIntermediaryNotice(compact = true)
               }
             }
           }

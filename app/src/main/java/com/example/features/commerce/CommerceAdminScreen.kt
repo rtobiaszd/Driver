@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.components.PaymentIntermediaryNotice
 import com.example.firebase.FirestoreCommerceOrder
 import com.example.model.CommerceTab
 import com.example.model.UserRole
@@ -625,7 +626,15 @@ private fun CommerceProfileTab(
       Spacer(Modifier.height(8.dp))
       OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Endereço") }, singleLine = true, modifier = Modifier.fillMaxWidth())
       Spacer(Modifier.height(8.dp))
-      OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("WhatsApp com DDD") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(
+        value = phone,
+        onValueChange = { phone = it },
+        label = { Text("WhatsApp com DDD * (obrigatório)") },
+        placeholder = { Text("Ex: 41999990000") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("commerce_profile_phone_input"),
+      )
       Spacer(Modifier.height(8.dp))
       OutlinedTextField(value = pixKey, onValueChange = { pixKey = it }, label = { Text("Chave PIX") }, singleLine = true, modifier = Modifier.fillMaxWidth())
       if (category != "hotel") {
@@ -637,6 +646,23 @@ private fun CommerceProfileTab(
       }
       Spacer(Modifier.height(8.dp))
       OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Descrição") }, modifier = Modifier.fillMaxWidth())
+
+      if (uiState.commerceNotice != null) {
+        val isSuccess = uiState.commerceNotice.startsWith("✓")
+        Spacer(Modifier.height(10.dp))
+        Surface(
+          color = (if (isSuccess) UberColors.EcoGreen else UberColors.ErrorRed).copy(alpha = 0.12f),
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = uiState.commerceNotice,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = if (isSuccess) UberColors.EcoGreen else UberColors.ErrorRed,
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
 
       Spacer(Modifier.height(12.dp))
       Button(
@@ -667,6 +693,9 @@ private fun CommerceProfileTab(
           },
         )
       }
+
+      Spacer(Modifier.height(12.dp))
+      PaymentIntermediaryNotice(compact = true)
 
       Spacer(Modifier.height(10.dp))
       OutlinedButton(

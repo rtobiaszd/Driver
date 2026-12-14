@@ -109,6 +109,7 @@ fun UberModalHost(
         ActiveSheetModal.BecomeCommerceCheckout -> BecomeCommerceCheckoutSheet(uiState, viewModel)
         is ActiveSheetModal.CommerceStoreDetail -> CommerceStoreDetailSheet(modal.commerce, uiState, viewModel)
         ActiveSheetModal.BecomeCommerceSetup -> BecomeCommerceSetupSheet(uiState, viewModel)
+        ActiveSheetModal.EditClientPhone -> EditClientPhoneSheet(uiState, viewModel)
         ActiveSheetModal.None -> Unit
       }
     }
@@ -257,6 +258,53 @@ private fun PaymentMethodSheet(uiState: UberUiState, viewModel: UberViewModel) {
       Text(option, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
       if (selected) Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = UberColors.Black)
     }
+  }
+  Spacer(Modifier.height(14.dp))
+  PaymentIntermediaryNotice(compact = false)
+}
+
+@Composable
+private fun EditClientPhoneSheet(uiState: UberUiState, viewModel: UberViewModel) {
+  var nameInput by remember(uiState.rider.name) { mutableStateOf(uiState.rider.name) }
+  var phoneInput by remember(uiState.rider.phone) { mutableStateOf(uiState.rider.phone) }
+
+  Text("Telefone / WhatsApp Obrigatório", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+  Spacer(Modifier.height(4.dp))
+  Text(
+    text = "O cadastro do seu telefone/WhatsApp com DDD é obrigatório para usar corridas e fazer pedidos no Mytinhos.",
+    style = MaterialTheme.typography.bodySmall,
+    color = UberColors.SecondaryText,
+  )
+  Spacer(Modifier.height(12.dp))
+  OutlinedTextField(
+    value = nameInput,
+    onValueChange = { nameInput = it },
+    label = { Text("Seu Nome") },
+    singleLine = true,
+    modifier = Modifier.fillMaxWidth().testTag("edit_client_name_input"),
+  )
+  Spacer(Modifier.height(8.dp))
+  OutlinedTextField(
+    value = phoneInput,
+    onValueChange = { phoneInput = it.filter { ch -> ch.isDigit() || ch == ' ' || ch == '-' || ch == '(' || ch == ')' || ch == '+' } },
+    label = { Text("Telefone / WhatsApp com DDD *") },
+    placeholder = { Text("Ex: 41999990000") },
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+    singleLine = true,
+    modifier = Modifier.fillMaxWidth().testTag("edit_client_phone_input"),
+  )
+  if (uiState.clientPhoneNotice != null) {
+    Spacer(Modifier.height(8.dp))
+    Text(uiState.clientPhoneNotice, style = MaterialTheme.typography.bodySmall, color = UberColors.ErrorRed)
+  }
+  Spacer(Modifier.height(14.dp))
+  Button(
+    onClick = { viewModel.saveClientPhoneRegistration(nameInput, phoneInput) },
+    colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
+    shape = RoundedCornerShape(12.dp),
+    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_client_phone_button"),
+  ) {
+    Text("Salvar Telefone / WhatsApp", style = MaterialTheme.typography.titleMedium)
   }
 }
 
@@ -726,28 +774,33 @@ private fun BecomeDriverCheckoutSheet(
     OutlinedTextField(
       value = userPhoneInput,
       onValueChange = { userPhoneInput = it },
-      label = { Text("Seu WhatsApp com DDD para conferência") },
+      label = { Text("Seu WhatsApp com DDD * (obrigatório)") },
+      placeholder = { Text("Ex: 41999990000") },
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
       singleLine = true,
       modifier = Modifier.fillMaxWidth().testTag("become_driver_phone_input"),
     )
 
     if (uiState.driverPixRequestNotice != null) {
+      val isError = uiState.driverPixRequestNotice.startsWith("Obrigatório")
       Spacer(Modifier.height(10.dp))
       Surface(
-        color = UberColors.EcoGreen.copy(alpha = 0.12f),
+        color = (if (isError) UberColors.ErrorRed else UberColors.EcoGreen).copy(alpha = 0.12f),
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
           text = uiState.driverPixRequestNotice,
           style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-          color = UberColors.EcoGreen,
+          color = if (isError) UberColors.ErrorRed else UberColors.EcoGreen,
           modifier = Modifier.padding(12.dp),
         )
       }
     }
 
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(12.dp))
+    PaymentIntermediaryNotice(compact = true)
+    Spacer(Modifier.height(12.dp))
 
     // WhatsApp receipt button
     OutlinedButton(
