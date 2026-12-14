@@ -50,6 +50,12 @@ enum class AppServiceSection(val key: String, val label: String) {
   Rides("rides", "Corridas"),
 }
 
+enum class AppServiceSection(val key: String, val label: String) {
+  Delivery("delivery", "Delivery"),
+  Hotels("hotels", "Hotéis & Pousadas"),
+  Rides("rides", "Corridas"),
+}
+
 enum class CommerceCategoryFilter(val key: String, val label: String) {
   All("all", "Tudo"),
   Food("food", "Comida"),
