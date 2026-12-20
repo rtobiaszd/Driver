@@ -181,9 +181,10 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `app updater preconfigures rtobiaszd Driver repo and publishNextAppRelease works for super admin`() {
+  fun `app updater preconfigures rtobiaszd Driver release and publishNextAppRelease works for super admin`() {
     assertEquals("rtobiaszd/Driver", com.example.data.AppUpdater.DEFAULT_GIT_REPO)
-    assertEquals("https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk", com.example.data.AppUpdater.DEFAULT_APK_RAW_URL)
+    assertEquals("https://github.com/rtobiaszd/Driver/releases/latest/download/mytinhos.apk", com.example.data.AppUpdater.DEFAULT_APK_RELEASE_URL)
+    assertEquals("https://github.com/rtobiaszd/Driver/releases/latest/download/mytinhos.apk", com.example.data.AppUpdater.DEFAULT_APK_RAW_URL)
 
     val app = ApplicationProvider.getApplicationContext<Application>()
     val adminVm = UberViewModel(app, userEmail = "sb4fun88@gmail.com")
@@ -193,12 +194,56 @@ class ExampleRobolectricTest {
     val release = adminVm.uiState.value.appReleaseConfig
     assertNotNull(release)
     assertEquals("rtobiaszd/Driver", release?.gitRepo)
-    assertEquals("https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk", release?.apkUrl)
+    assertEquals("https://github.com/rtobiaszd/Driver/releases/latest/download/mytinhos.apk", release?.apkUrl)
     assertTrue((release?.versionCode ?: 0) >= 2)
     assertFalse(release?.autoUpdateEnabled ?: true)
     val notice = adminVm.uiState.value.updateStatusNotice.orEmpty()
     assertTrue(notice.contains("v"))
     assertFalse(notice.contains("github", ignoreCase = true))
+  }
+
+  @Test
+  fun `app updater parses GitHub release JSON asset and metadata accurately`() {
+    val sampleSha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    val json = """
+      {
+        "tag_name": "v2.0.5-build-7",
+        "draft": false,
+        "prerelease": false,
+        "body": "Melhorias no catálogo.\n\n---\n<!-- VERSION_CODE=7 -->\n<!-- SHA256=$sampleSha -->",
+        "assets": [
+          {
+            "name": "mytinhos.apk.sha256",
+            "browser_download_url": "https://github.com/rtobiaszd/Driver/releases/download/v2.0.5-build-7/mytinhos.apk.sha256"
+          },
+          {
+            "name": "mytinhos.apk",
+            "digest": "sha256:$sampleSha",
+            "browser_download_url": "https://github.com/rtobiaszd/Driver/releases/download/v2.0.5-build-7/mytinhos.apk"
+          }
+        ]
+      }
+    """.trimIndent()
+
+    val parsed = com.example.data.AppUpdater.parseGitReleaseJson(json)
+    assertNotNull(parsed)
+    assertEquals(7, parsed!!.versionCode)
+    assertEquals("2.0.5", parsed.versionName)
+    assertEquals("https://github.com/rtobiaszd/Driver/releases/download/v2.0.5-build-7/mytinhos.apk", parsed.apkUrl)
+    assertEquals(sampleSha, parsed.sha256)
+    assertEquals("Melhorias no catálogo.", parsed.releaseNotes)
+
+    val draftJson = """{"tag_name":"v9.0-build-99","draft":true,"assets":[]}"""
+    assertEquals(null, com.example.data.AppUpdater.parseGitReleaseJson(draftJson))
+
+    assertEquals(
+      "https://github.com/rtobiaszd/Driver/releases/latest/download/mytinhos.apk",
+      com.example.data.AppUpdater.resolveReleaseApkUrl("https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk"),
+    )
+    assertEquals(
+      "https://github.com/rtobiaszd/Driver/releases/latest/download/mytinhos.apk",
+      com.example.data.AppUpdater.resolveReleaseApkUrl(""),
+    )
   }
 
   @Test

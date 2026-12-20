@@ -1257,7 +1257,7 @@ class UberViewModel @JvmOverloads constructor(
     publishAppReleaseConfig(
       versionCode = nextCode,
       versionName = nextName,
-      apkUrl = AppUpdater.DEFAULT_APK_RAW_URL,
+      apkUrl = AppUpdater.DEFAULT_APK_RELEASE_URL,
       gitRepo = AppUpdater.DEFAULT_GIT_REPO,
       releaseNotes = defaultNotes,
       autoUpdateEnabled = false,
@@ -1267,7 +1267,7 @@ class UberViewModel @JvmOverloads constructor(
   fun publishAppReleaseConfig(
     versionCode: Int = (_uiState.value.appReleaseConfig?.versionCode ?: BuildConfig.VERSION_CODE) + 1,
     versionName: String = "$versionCode.0",
-    apkUrl: String = AppUpdater.DEFAULT_APK_RAW_URL,
+    apkUrl: String = AppUpdater.DEFAULT_APK_RELEASE_URL,
     gitRepo: String = AppUpdater.DEFAULT_GIT_REPO,
     releaseNotes: String = "Nova versão do Mytinhos pronta para atualizar.",
     autoUpdateEnabled: Boolean = false,
@@ -1275,7 +1275,7 @@ class UberViewModel @JvmOverloads constructor(
     if (!_uiState.value.isSuperAdmin) return
     val nextCode = maxOf(versionCode, 1)
     val nextName = versionName.ifBlank { "$nextCode.0" }
-    val finalApkUrl = apkUrl.ifBlank { AppUpdater.DEFAULT_APK_RAW_URL }
+    val finalApkUrl = AppUpdater.resolveReleaseApkUrl(apkUrl)
     val finalRepo = gitRepo.ifBlank { AppUpdater.DEFAULT_GIT_REPO }
     val finalNotes = releaseNotes.ifBlank { "Nova versão do Mytinhos pronta para atualizar." }
 

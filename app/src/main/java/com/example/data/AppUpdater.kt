@@ -9,6 +9,7 @@ import com.example.BuildConfig
 import com.example.firebase.FirestoreAppRelease
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,13 +30,35 @@ data class RemoteApkHead(
   val contentLength: Long = -1L,
 )
 
+data class ParsedGitRelease(
+  val tagName: String,
+  val versionCode: Int,
+  val versionName: String,
+  val apkUrl: String,
+  val releaseNotes: String,
+  val sha256: String = "",
+)
+
 object AppUpdater {
 
   const val DEFAULT_GIT_REPO = "rtobiaszd/Driver"
-  const val DEFAULT_APK_RAW_URL = "https://raw.githubusercontent.com/rtobiaszd/Driver/main/ubertinho-motorista-cliente.apk"
+  const val DEFAULT_RELEASE_ASSET_NAME = "mytinhos.apk"
+  const val DEFAULT_APK_RELEASE_URL = "https://github.com/rtobiaszd/Driver/releases/latest/download/mytinhos.apk"
+  const val DEFAULT_APK_RAW_URL = DEFAULT_APK_RELEASE_URL
 
   @Volatile
   private var cachedLocalApkSha256: String? = null
+
+  fun resolveReleaseApkUrl(rawUrl: String?): String {
+    val trimmed = rawUrl?.trim().orEmpty()
+    if (trimmed.isBlank()) return DEFAULT_APK_RELEASE_URL
+    if (trimmed.contains("raw.githubusercontent.com/", ignoreCase = true) &&
+      trimmed.contains("ubertinho-motorista-cliente.apk", ignoreCase = true)
+    ) {
+      return DEFAULT_APK_RELEASE_URL
+    }
+    return trimmed
+  }
 
   fun parseGitRepoSlug(rawInput: String): String {
     val trimmed = rawInput.trim().removeSuffix("/")
@@ -68,6 +91,116 @@ object AppUpdater {
     }
     val parts = parseVersionParts(tag)
     return if (parts.size == 1 && parts[0] > 0) parts[0] else 0
+  }
+
+  fun cleanDisplayVersionName(tagOrVersion: String): String {
+    return tagOrVersion.trim()
+      .removePrefix("v")
+      .removePrefix("V")
+      .replace(Regex("[-_]build[-_]?\\d+$", RegexOption.IGNORE_CASE), "")
+      .trim()
+      .ifBlank { tagOrVersion.trim().removePrefix("v").removePrefix("V") }
+  }
+
+  fun parseGitReleaseJson(jsonBody: String): ParsedGitRelease? {
+    return try {
+      val obj = JSONObject(jsonBody)
+      if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) {
+        return null
+      }
+      val tag = obj.optString("tag_name").trim()
+      if (tag.isBlank()) return null
+
+      val body = obj.optString("body").orEmpty()
+      val assets = obj.optJSONArray("assets")
+      var preferredUrl = ""
+      var preferredDigest = ""
+      var fallbackUrl = ""
+      var fallbackDigest = ""
+
+      if (assets != null) {
+        for (i in 0 until assets.length()) {
+          val asset = assets.optJSONObject(i) ?: continue
+          val name = asset.optString("name").trim()
+          val downloadUrl = asset.optString("browser_download_url").trim()
+          if (!name.endsWith(".apk", ignoreCase = true) || downloadUrl.isBlank()) continue
+          val rawDigest = asset.optString("digest").trim()
+          val digestHex = rawDigest.removePrefix("sha256:").trim().lowercase()
+            .takeIf { it.length == 64 && it.all { ch -> ch.isDigit() || ch in 'a'..'f' } }
+            .orEmpty()
+          if (name.equals(DEFAULT_RELEASE_ASSET_NAME, ignoreCase = true)) {
+            preferredUrl = downloadUrl
+            preferredDigest = digestHex
+            break
+          } else if (fallbackUrl.isBlank()) {
+            fallbackUrl = downloadUrl
+            fallbackDigest = digestHex
+          }
+        }
+      }
+
+      val finalApkUrl = preferredUrl.ifBlank { fallbackUrl }
+      if (finalApkUrl.isBlank()) return null
+
+      val bodyCode = Regex("VERSION_CODE\\s*=\\s*(\\d+)", RegexOption.IGNORE_CASE)
+        .find(body)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.toIntOrNull()
+        ?: 0
+      val versionCode = if (bodyCode > 0) bodyCode else extractBuildCodeFromTag(tag)
+      val versionName = cleanDisplayVersionName(tag)
+
+      val bodySha = Regex("SHA256\\s*=\\s*([a-fA-F0-9]{64})", RegexOption.IGNORE_CASE)
+        .find(body)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.lowercase()
+        .orEmpty()
+      val finalSha = preferredDigest.ifBlank { fallbackDigest }.ifBlank { bodySha }
+
+      val cleanNotes = body
+        .replace(Regex("<!--[\\s\\S]*?-->"), "")
+        .substringBefore("---")
+        .trim()
+        .takeIf { it.isNotBlank() && !it.contains("github", ignoreCase = true) }
+        ?: "Nova versão do Mytinhos pronta para instalar."
+
+      ParsedGitRelease(
+        tagName = tag,
+        versionCode = versionCode,
+        versionName = versionName,
+        apkUrl = finalApkUrl,
+        releaseNotes = cleanNotes,
+        sha256 = finalSha,
+      )
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  fun fetchLatestGitRelease(repoSlug: String = DEFAULT_GIT_REPO): ParsedGitRelease? {
+    val slug = parseGitRepoSlug(repoSlug).ifBlank { DEFAULT_GIT_REPO }
+    var conn: HttpURLConnection? = null
+    return try {
+      val apiUrl = "https://api.github.com/repos/$slug/releases/latest"
+      conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 5000
+        readTimeout = 5000
+        instanceFollowRedirects = true
+        setRequestProperty("Accept", "application/vnd.github+json")
+        setRequestProperty("User-Agent", "Mytinhos-Android")
+        setRequestProperty("Cache-Control", "no-cache")
+      }
+      if (conn.responseCode !in 200..299) return null
+      val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+      parseGitReleaseJson(body)
+    } catch (_: Exception) {
+      null
+    } finally {
+      conn?.disconnect()
+    }
   }
 
   fun isRemoteVersionNewer(
@@ -113,8 +246,8 @@ object AppUpdater {
     }
   }
 
-  fun fetchRemoteApkHead(apkUrl: String = DEFAULT_APK_RAW_URL): RemoteApkHead {
-    val cleanUrl = apkUrl.trim().ifBlank { DEFAULT_APK_RAW_URL }
+  fun fetchRemoteApkHead(apkUrl: String = DEFAULT_APK_RELEASE_URL): RemoteApkHead {
+    val cleanUrl = apkUrl.trim().ifBlank { DEFAULT_APK_RELEASE_URL }
     var conn: HttpURLConnection? = null
     return try {
       conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
@@ -144,21 +277,20 @@ object AppUpdater {
     localVersionName: String = BuildConfig.VERSION_NAME,
     context: Context? = null,
   ): AvailableAppUpdate? = withContext(Dispatchers.IO) {
-    val apkUrl = firebaseRelease?.apkUrl?.trim().takeIf { !it.isNullOrBlank() } ?: DEFAULT_APK_RAW_URL
+    val repoSlug = firebaseRelease?.gitRepo?.trim().takeIf { !it.isNullOrBlank() } ?: DEFAULT_GIT_REPO
+    val gitRelease = fetchLatestGitRelease(repoSlug)
+
     val localSha = computeInstalledApkSha256(context)
     val downloadedSha = context?.let { DriverPreferences.getLastInstalledUpdateSha(it) }.orEmpty()
-    val remoteHead = fetchRemoteApkHead(apkUrl)
 
-    // If the APK hosted at apkUrl is byte-for-byte identical to the installed APK (or already downloaded),
-    // the device is already up to date — never show false update prompts.
-    if (remoteHead.etagSha256.isNotBlank() &&
-      (remoteHead.etagSha256.equals(localSha, ignoreCase = true) ||
-        remoteHead.etagSha256.equals(downloadedSha, ignoreCase = true))
-    ) {
-      return@withContext null
-    }
+    val gitHasNewer = gitRelease != null && isRemoteVersionNewer(
+      localVersionCode = localVersionCode,
+      localVersionName = localVersionName,
+      remoteVersionCode = gitRelease.versionCode,
+      remoteVersionName = gitRelease.versionName,
+    )
 
-    val releaseHasNewerVersion =
+    val firebaseHasNewer =
       firebaseRelease != null &&
         firebaseRelease.versionCode > 0 &&
         isRemoteVersionNewer(
@@ -168,37 +300,74 @@ object AppUpdater {
           remoteVersionName = firebaseRelease.versionName,
         )
 
-    if (!releaseHasNewerVersion) {
+    if (!gitHasNewer && !firebaseHasNewer) {
       return@withContext null
     }
 
-    val effectiveCode = maxOf(localVersionCode + 1, firebaseRelease!!.versionCode)
-    val effectiveName = firebaseRelease.versionName.takeIf { it.isNotBlank() } ?: "$effectiveCode.0"
-    val cleanNotes = firebaseRelease.releaseNotes
-      .takeIf { it.isNotBlank() && !it.contains("github", ignoreCase = true) }
-      ?: "Nova versão do Mytinhos pronta para instalar."
+    val useGitRelease = when {
+      gitHasNewer && !firebaseHasNewer -> true
+      !gitHasNewer && firebaseHasNewer -> false
+      else -> {
+        val g = gitRelease!!
+        val f = firebaseRelease!!
+        isRemoteVersionNewer(
+          localVersionCode = f.versionCode,
+          localVersionName = f.versionName,
+          remoteVersionCode = g.versionCode,
+          remoteVersionName = g.versionName,
+        ) || (g.versionCode == f.versionCode && g.apkUrl.isNotBlank())
+      }
+    }
+
+    val chosenCode: Int
+    val chosenName: String
+    val chosenUrl: String
+    val chosenNotes: String
+    val knownSha: String
+
+    if (useGitRelease && gitRelease != null) {
+      chosenCode = maxOf(gitRelease.versionCode, localVersionCode)
+      chosenName = gitRelease.versionName.ifBlank { "$chosenCode.0" }
+      chosenUrl = gitRelease.apkUrl.ifBlank { DEFAULT_APK_RELEASE_URL }
+      chosenNotes = gitRelease.releaseNotes
+      knownSha = gitRelease.sha256
+    } else {
+      val f = firebaseRelease!!
+      chosenCode = f.versionCode
+      chosenName = f.versionName.takeIf { it.isNotBlank() } ?: "$chosenCode.0"
+      chosenUrl = resolveReleaseApkUrl(f.apkUrl)
+      chosenNotes = f.releaseNotes
+        .takeIf { it.isNotBlank() && !it.contains("github", ignoreCase = true) }
+        ?: "Nova versão do Mytinhos pronta para instalar."
+      knownSha = gitRelease?.sha256.orEmpty()
+    }
+
+    val remoteSha = knownSha.ifBlank { fetchRemoteApkHead(chosenUrl).etagSha256 }
+
+    if (remoteSha.isNotBlank() &&
+      (remoteSha.equals(localSha, ignoreCase = true) ||
+        remoteSha.equals(downloadedSha, ignoreCase = true))
+    ) {
+      return@withContext null
+    }
 
     AvailableAppUpdate(
-      versionCode = effectiveCode,
-      versionName = effectiveName,
-      apkUrl = apkUrl,
-      releaseNotes = cleanNotes,
+      versionCode = chosenCode,
+      versionName = chosenName,
+      apkUrl = chosenUrl,
+      releaseNotes = chosenNotes,
       sourceLabel = "Atualização Oficial",
       autoDownload = false,
-      remoteSha256 = remoteHead.etagSha256,
+      remoteSha256 = remoteSha,
     )
   }
 
   fun startUpdateDownload(context: Context, update: AvailableAppUpdate): Boolean {
-    val cleanUrl = update.apkUrl.trim().ifBlank { DEFAULT_APK_RAW_URL }
+    val cleanUrl = resolveReleaseApkUrl(update.apkUrl)
     if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
       !cleanUrl.startsWith("https://", ignoreCase = true)
     ) {
       return false
-    }
-
-    if (update.remoteSha256.isNotBlank()) {
-      DriverPreferences.setLastInstalledUpdateSha(context, update.remoteSha256)
     }
 
     if (cleanUrl.contains(".apk", ignoreCase = true)) {
@@ -217,6 +386,9 @@ object AppUpdater {
             )
           }
           dm.enqueue(request)
+          if (update.remoteSha256.isNotBlank()) {
+            DriverPreferences.setLastInstalledUpdateSha(context, update.remoteSha256)
+          }
           return true
         }
       } catch (_: Exception) {
@@ -228,6 +400,9 @@ object AppUpdater {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
       context.startActivity(intent)
+      if (update.remoteSha256.isNotBlank()) {
+        DriverPreferences.setLastInstalledUpdateSha(context, update.remoteSha256)
+      }
       true
     } catch (_: Exception) {
       false

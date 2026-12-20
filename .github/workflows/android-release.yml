@@ -1,0 +1,170 @@
+name: Android Release APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+      - 'build-*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Nome da versão (ex: 2.1.0). Deixe vazio para gerar automaticamente.'
+        required: false
+        type: string
+      release_notes:
+        description: 'Notas da atualização para os usuários.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve version and tag
+        id: version
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          BASE_CODE=$(grep -m1 -E '^[[:space:]]*versionCode[[:space:]]*=' app/build.gradle.kts | grep -oE '[0-9]+')
+          BASE_NAME=$(grep -m1 -E '^[[:space:]]*versionName[[:space:]]*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          BASE_CODE=${BASE_CODE:-1}
+          BASE_NAME=${BASE_NAME:-1.0}
+
+          VERSION_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            TAG_BUILD=$(echo "$TAG_NAME" | grep -oiE 'build[-_]?[0-9]+' | grep -oE '[0-9]+' | head -n1 || true)
+            if [ -n "$TAG_BUILD" ] && [ "$TAG_BUILD" -gt "$BASE_CODE" ]; then
+              VERSION_CODE="$TAG_BUILD"
+            fi
+            CLEAN_NAME=$(echo "$TAG_NAME" | sed -E 's/^[vV]//; s/[-_]build[-_]?[0-9]+$//I')
+            VERSION_NAME="${CLEAN_NAME:-${BASE_NAME}.${GITHUB_RUN_NUMBER}}"
+          elif [ -n "$INPUT_VERSION_NAME" ]; then
+            VERSION_NAME=$(echo "$INPUT_VERSION_NAME" | sed -E 's/^[vV]//')
+            TAG_NAME="v${VERSION_NAME}-build-${VERSION_CODE}"
+          else
+            VERSION_NAME="${BASE_NAME}.${GITHUB_RUN_NUMBER}"
+            TAG_NAME="v${VERSION_NAME}-build-${VERSION_CODE}"
+          fi
+
+          # Ensure tag name is safe and unambiguous
+          echo "base_code=$BASE_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+
+          # Stamp computed version into the ephemeral CI checkout so the APK BuildConfig matches the release tag
+          sed -i -E "s/^([[:space:]]*versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1${VERSION_CODE}/" app/build.gradle.kts
+          sed -i -E "s/^([[:space:]]*versionName[[:space:]]*=[[:space:]]*\")[^\"]+(\")/\1${VERSION_NAME}\2/" app/build.gradle.kts
+
+          echo "Resolved release: tag=$TAG_NAME versionName=$VERSION_NAME versionCode=$VERSION_CODE"
+
+      - name: Configure APK signing keystore
+        id: signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Using release signing keystore from repository secrets."
+            echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > my-upload-key.jks
+            echo "build_task=:app:assembleRelease" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "Using debug.keystore.base64 so APK matches Google Sign-In SHA-1 and updates in place."
+            if [ ! -f debug.keystore.base64 ]; then
+              echo "::error::debug.keystore.base64 not found in repository root."
+              exit 1
+            fi
+            tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "build_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+        run: |
+          chmod +x ./gradlew
+          ./gradlew "${{ steps.signing.outputs.build_task }}" --no-daemon
+
+      - name: Package APK and checksum
+        id: package
+        env:
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          APK_PATH: ${{ steps.signing.outputs.apk_path }}
+        run: |
+          mkdir -p dist
+          cp "$APK_PATH" dist/mytinhos.apk
+          APK_SHA256=$(sha256sum dist/mytinhos.apk | awk '{print $1}')
+          echo "$APK_SHA256  mytinhos.apk" > dist/mytinhos.apk.sha256
+          echo "sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+
+          NOTES="$INPUT_RELEASE_NOTES"
+          if [ -z "$NOTES" ]; then
+            NOTES="Nova versão do Mytinhos pronta para instalar."
+          fi
+
+          cat <<EOF > dist/release-notes.md
+          $NOTES
+
+          ---
+          Versão: v$VERSION_NAME (build $VERSION_CODE)
+          <!-- VERSION_CODE=$VERSION_CODE -->
+          <!-- SHA256=$APK_SHA256 -->
+          EOF
+
+          ls -lh dist/
+
+      - name: Remove temporary keystores
+        if: always()
+        run: |
+          rm -f debug.keystore my-upload-key.jks
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: Mytinhos v${{ steps.version.outputs.version_name }}
+          body_path: dist/release-notes.md
+          make_latest: "true"
+          draft: false
+          prerelease: false
+          files: |
+            dist/mytinhos.apk
+            dist/mytinhos.apk.sha256
