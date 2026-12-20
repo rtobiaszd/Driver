@@ -120,6 +120,23 @@ jobs:
             echo "signing_mode=debug" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Configure Firebase google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "Restoring app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\n\r ' | base64 -d > app/google-services.json
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Restoring app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ -f app/google-services.json ]; then
+            echo "Using app/google-services.json from repository."
+          else
+            echo "::warning::app/google-services.json not found. The APK will compile, but Firebase and Google Sign-In require adding GOOGLE_SERVICES_JSON (or GOOGLE_SERVICES_JSON_BASE64) in GitHub Secrets."
+          fi
+
       - name: Build Android APK
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}

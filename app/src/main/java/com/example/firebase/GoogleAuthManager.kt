@@ -9,7 +9,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
@@ -26,7 +25,17 @@ object GoogleAuthManager {
 
   suspend fun signInWithGoogle(context: Context): Result<FirebaseUser> {
     return try {
-      val webClientId = context.getString(R.string.default_web_client_id)
+      val webClientResId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName,
+      )
+      val webClientId = if (webClientResId != 0) context.getString(webClientResId).trim() else ""
+      if (webClientId.isBlank()) {
+        return Result.failure(
+          IllegalStateException("Configuração do Google Sign-In ausente (google-services.json)."),
+        )
+      }
       val googleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
       val request = GetCredentialRequest.Builder()
         .addCredentialOption(googleOption)
