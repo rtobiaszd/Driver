@@ -24,8 +24,9 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -43,7 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
@@ -89,9 +92,9 @@ fun AccountScreen(
         Icons.Filled.Phone,
       ),
     )
-    add(AccountRowItem("Motoristas Amigos / QR Code", "Adicionar motorista amigo ou escanear QR Code", Icons.Filled.Settings))
+    add(AccountRowItem("Motoristas Amigos / QR Code", "Adicionar motorista amigo ou escanear QR Code", Icons.Filled.QrCode2))
     if (uiState.isAuthorizedDriver) {
-      add(AccountRowItem("Painel do Motorista", "Abrir mapa do motorista, aprovar amigos e configurações", Icons.Filled.DirectionsCar))
+      add(AccountRowItem("Painel do Motorista", "Abrir mapa do motorista, aprovar amigos e configurações", Icons.Filled.Speed))
     }
     add(
       AccountRowItem(
@@ -220,13 +223,15 @@ fun AccountScreen(
                 color = UberColors.SecondaryText,
               )
             }
+            Spacer(Modifier.width(8.dp))
             Button(
               onClick = { viewModel.downloadAndInstallUpdate() },
               colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
-              shape = RoundedCornerShape(8.dp),
-              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+              modifier = Modifier.heightIn(min = 48.dp),
             ) {
-              Text("Atualizar", style = MaterialTheme.typography.labelMedium)
+              Text("Atualizar", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
           }
         }
@@ -269,13 +274,20 @@ fun AccountScreen(
             .testTag("account_row_${row.title.lowercase().replace(" ", "_")}"),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Icon(row.icon, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(22.dp))
+        val isLogout = row.title == "Sair da Conta Google"
+        val isAdminRow = row.title == "Admin Geral (PIX & Versão)"
+        val rowTint = when {
+          isLogout -> UberColors.ErrorRed
+          isAdminRow -> UberColors.UberBlue
+          else -> UberColors.Black
+        }
+        Icon(row.icon, contentDescription = null, tint = rowTint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = row.title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-            color = UberColors.Black,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (isAdminRow) FontWeight.Bold else FontWeight.Medium),
+            color = rowTint,
           )
           Text(
             text = row.detail,
@@ -283,7 +295,7 @@ fun AccountScreen(
             color = UberColors.SecondaryText,
           )
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = UberColors.SecondaryText)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (isLogout) UberColors.ErrorRed.copy(alpha = 0.7f) else UberColors.SecondaryText)
       }
       HorizontalDivider(color = UberColors.Divider)
     }
@@ -316,6 +328,12 @@ private fun AccountQuickTile(
   ) {
     Icon(icon, contentDescription = label, tint = UberColors.Black, modifier = Modifier.size(24.dp))
     Spacer(Modifier.height(8.dp))
-    Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = UberColors.Black)
+    Text(
+      label,
+      style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+      color = UberColors.Black,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }

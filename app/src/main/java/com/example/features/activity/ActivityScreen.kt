@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +70,8 @@ fun ActivityScreen(
         Surface(color = UberColors.EcoGreen.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
           Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(uiState.commerceNotice, style = MaterialTheme.typography.bodySmall, color = UberColors.Black, modifier = Modifier.weight(1f))
-            IconButton(onClick = { viewModel.clearCommerceNotice() }, modifier = Modifier.size(30.dp)) {
-              Icon(Icons.Filled.Close, contentDescription = "Fechar aviso", modifier = Modifier.size(16.dp))
+            IconButton(onClick = { viewModel.clearCommerceNotice() }) {
+              Icon(Icons.Filled.Close, contentDescription = "Fechar aviso", modifier = Modifier.size(18.dp))
             }
           }
         }
@@ -108,12 +109,22 @@ fun ActivityScreen(
                 color = UberColors.SecondaryText,
               )
             }
-            Surface(color = UberColors.SelectedRow, shape = RoundedCornerShape(12.dp)) {
+            val statusBg = when (order.status) {
+              "completed" -> UberColors.EcoGreen.copy(alpha = 0.14f)
+              "cancelled" -> UberColors.FoodRedSoft
+              else -> UberColors.UberBlue.copy(alpha = 0.12f)
+            }
+            val statusFg = when (order.status) {
+              "completed" -> UberColors.EcoGreen
+              "cancelled" -> UberColors.ErrorRed
+              else -> UberColors.UberBlue
+            }
+            Surface(color = statusBg, shape = RoundedCornerShape(12.dp)) {
               Text(
                 text = commerceOrderStatusLabel(order.status),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = if (order.status == "cancelled") UberColors.ErrorRed else UberColors.UberBlue,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                color = statusFg,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
               )
             }
           }
@@ -132,19 +143,19 @@ fun ActivityScreen(
               if (order.status == "pending") {
                 OutlinedButton(
                   onClick = { viewModel.updateCommerceOrderStatus(order.id, "cancelled") },
-                  modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("customer_cancel_order_${order.id}"),
+                  modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("customer_cancel_order_${order.id}"),
                 ) {
-                  Text("Cancelar", color = UberColors.ErrorRed)
+                  Text("Cancelar", color = UberColors.ErrorRed, maxLines = 1)
                 }
               }
               if (order.orderType == "reservation") {
                 OutlinedButton(
                   onClick = { viewModel.openWhereTo() },
-                  modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                  modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                   Icon(Icons.Filled.DirectionsCar, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(16.dp))
-                  Spacer(Modifier.width(4.dp))
-                  Text("Chamar Motorista", color = UberColors.Black)
+                  Spacer(Modifier.width(6.dp))
+                  Text("Chamar Motorista", color = UberColors.Black, maxLines = 1)
                 }
               }
             }
@@ -226,6 +237,7 @@ fun ActivityScreen(
           shape = RoundedCornerShape(20.dp),
           modifier =
             Modifier
+              .minimumInteractiveComponentSize()
               .clip(RoundedCornerShape(20.dp))
               .clickable { viewModel.rebookPastTrip(trip) }
               .testTag("rebook_${trip.id}"),

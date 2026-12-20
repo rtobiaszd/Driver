@@ -153,9 +153,6 @@ fun DriverSettingsScreen(
                   val rate = myProfile?.pricePerKm ?: activeDriver.pricePerKm
                   String.format(Locale.US, "%.2f", rate)
                 }
-                val initialApkUrl = remember(myProfile?.apkDownloadUrl, uiState.apkDownloadUrl) {
-                  myProfile?.apkDownloadUrl?.ifBlank { uiState.apkDownloadUrl } ?: uiState.apkDownloadUrl
-                }
 
                 var driverNameInput by remember(initialName) { mutableStateOf(initialName) }
                 var waNumberInput by remember(uiState.driverWhatsAppNumber) { mutableStateOf(uiState.driverWhatsAppNumber) }
@@ -167,7 +164,6 @@ fun DriverSettingsScreen(
                   mutableStateOf(activeDriver.plate.takeIf { it != "---" } ?: "")
                 }
                 var pricePerKmInput by remember(initialRateStr) { mutableStateOf(initialRateStr) }
-                var apkUrlInput by remember(initialApkUrl) { mutableStateOf(initialApkUrl) }
                 var saveSuccessMsg by remember { mutableStateOf<String?>(null) }
 
                 OutlinedTextField(
@@ -259,19 +255,6 @@ fun DriverSettingsScreen(
                   color = UberColors.SecondaryText,
                 )
 
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                  value = apkUrlInput,
-                  onValueChange = {
-                    apkUrlInput = it
-                    saveSuccessMsg = null
-                  },
-                  label = { Text("Link Web do APK (opcional, para QR com internet)") },
-                  placeholder = { Text("https://...") },
-                  singleLine = true,
-                  modifier = Modifier.fillMaxWidth().testTag("driver_apk_url_input"),
-                )
-
                 if (uiState.firebaseSyncError != null) {
                   Spacer(Modifier.height(8.dp))
                   Text(uiState.firebaseSyncError, style = MaterialTheme.typography.bodySmall, color = UberColors.ErrorRed)
@@ -292,7 +275,7 @@ fun DriverSettingsScreen(
                       plate = plateInput,
                       color = colorInput,
                       pricePerKm = parsedRate,
-                      apkDownloadUrl = apkUrlInput,
+                      apkDownloadUrl = uiState.apkDownloadUrl,
                     )
                     saveSuccessMsg = if (cleanPhone.length >= 10) {
                       "✓ Perfil e tarifa salvos! QR Code atualizado para seus clientes."

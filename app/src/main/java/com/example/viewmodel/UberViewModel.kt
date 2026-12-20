@@ -293,9 +293,12 @@ class UberViewModel @JvmOverloads constructor(
 
   private val initialRole =
     when {
+      isAdminUser && savedMode == "passenger" -> UserRole.Client
+      isAdminUser && (savedMode == "driver" || (repository == null && initialPreLoginRole == "driver")) -> UserRole.DriverAdmin
+      isAdminUser && (savedMode == "commerce" || (repository == null && initialPreLoginRole == "commerce")) -> UserRole.CommerceAdmin
+      isAdminUser -> UserRole.SuperAdmin
       (repository == null && initialPreLoginRole == "driver") || (isPlanActive && savedMode == "driver") -> UserRole.DriverAdmin
       (repository == null && initialPreLoginRole == "commerce") || (isCommercePlanActive && savedMode == "commerce") -> UserRole.CommerceAdmin
-      isAdminUser && savedMode == "admin" -> UserRole.SuperAdmin
       else -> UserRole.Client
     }
 

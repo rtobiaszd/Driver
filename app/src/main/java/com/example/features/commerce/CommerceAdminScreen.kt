@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -141,13 +142,17 @@ fun CommerceAdminScreen(
           Surface(
             color = UberColors.White.copy(alpha = 0.14f),
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { viewModel.chooseSuperAdminMode() }.testTag("commerce_top_admin_button"),
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .clip(RoundedCornerShape(14.dp))
+              .clickable { viewModel.chooseSuperAdminMode() }
+              .testTag("commerce_top_admin_button"),
           ) {
             Text(
               text = "Adm Geral",
-              style = MaterialTheme.typography.labelSmall,
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
               color = UberColors.StarGold,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             )
           }
           Spacer(Modifier.width(6.dp))
@@ -155,13 +160,17 @@ fun CommerceAdminScreen(
         Surface(
           color = UberColors.White.copy(alpha = 0.14f),
           shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { viewModel.setUserRole(UserRole.Client) }.testTag("commerce_top_client_button"),
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { viewModel.setUserRole(UserRole.Client) }
+            .testTag("commerce_top_client_button"),
         ) {
           Text(
             text = "Modo Cliente",
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = UberColors.White,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
           )
         }
       }
@@ -173,10 +182,10 @@ fun CommerceAdminScreen(
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
       ) {
-        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(uiState.commerceNotice, style = MaterialTheme.typography.bodySmall, color = UberColors.Black, modifier = Modifier.weight(1f))
-          IconButton(onClick = { viewModel.clearCommerceNotice() }, modifier = Modifier.size(30.dp)) {
-            Icon(Icons.Filled.Close, contentDescription = "Fechar aviso", modifier = Modifier.size(16.dp))
+          IconButton(onClick = { viewModel.clearCommerceNotice() }) {
+            Icon(Icons.Filled.Close, contentDescription = "Fechar aviso", modifier = Modifier.size(18.dp))
           }
         }
       }

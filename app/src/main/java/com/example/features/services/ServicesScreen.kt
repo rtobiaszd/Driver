@@ -45,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,13 +131,16 @@ fun ServicesScreen(
         Surface(
           color = UberColors.SelectedRow,
           shape = RoundedCornerShape(16.dp),
-          modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { viewModel.openCommerceEntry() },
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { viewModel.openCommerceEntry() },
         ) {
           Text(
             text = if (uiState.myCommerceProfile != null && uiState.isAuthorizedCommerce) "Minha Loja" else "Sou Parceiro",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color = UberColors.Black,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
           )
         }
       }
@@ -163,6 +167,7 @@ fun ServicesScreen(
               shape = RoundedCornerShape(10.dp),
               modifier = Modifier
                 .weight(1f)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -170,7 +175,7 @@ fun ServicesScreen(
                 }
                 .testTag("service_section_${tab.key}"),
             ) {
-              Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+              Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                 Text(
                   text = when (tab) {
                     AppServiceSection.Delivery -> "Delivery"

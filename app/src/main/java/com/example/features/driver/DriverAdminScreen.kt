@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.components.SfRouteMap
+import com.example.data.AppUpdater
 import com.example.data.Routes
 import com.example.firebase.FirestoreRide
 import com.example.model.DriverTab
@@ -110,7 +111,7 @@ fun shareInviteViaWhatsApp(
   val text =
     "🚗 *Mytinhos — Motorista $driverName*\n\n" +
       "Veículo: $vehicleLabel\n" +
-      "1️⃣ Instale o aplicativo Mytinhos enviado\n" +
+      "1️⃣ Baixe a versão oficial do Mytinhos:\n${AppUpdater.DEFAULT_APK_RELEASE_URL}\n" +
       "2️⃣ Entre com sua conta Google como Cliente\n" +
       "3️⃣ Adicione meu Código Exclusivo em Amigos: *$inviteCode*\n\n" +
       "Link direto (se já instalado): mytinhos://driver/$inviteCode"

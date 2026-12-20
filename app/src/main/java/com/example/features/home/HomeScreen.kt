@@ -109,16 +109,23 @@ fun HomeScreen(
             .testTag("home_linked_driver_banner"),
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Icon(Icons.Filled.DirectionsCar, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(20.dp))
-          Spacer(Modifier.width(10.dp))
+          Box(
+            modifier = Modifier.size(36.dp).clip(CircleShape).background(UberColors.White),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Filled.DirectionsCar, contentDescription = null, tint = UberColors.Black, modifier = Modifier.size(19.dp))
+          }
+          Spacer(Modifier.width(12.dp))
           Column(modifier = Modifier.weight(1f)) {
             Text(
               text = if (hasFriend) "Motorista Amigo: ${activeDriver.name}" else "Adicionar Motorista Amigo",
               style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
               color = UberColors.Black,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
             Text(
               text = if (hasFriend) {
@@ -128,11 +135,14 @@ fun HomeScreen(
               },
               style = MaterialTheme.typography.bodySmall,
               color = UberColors.SecondaryText,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
+          Spacer(Modifier.width(8.dp))
           Text(
-            text = if (hasFriend) "Amigos / QR" else "Adicionar",
-            style = MaterialTheme.typography.labelMedium,
+            text = if (hasFriend) "Amigos" else "Adicionar",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = UberColors.UberBlue,
           )
         }
@@ -155,8 +165,13 @@ fun HomeScreen(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = UberColors.StarGold, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
+            Box(
+              modifier = Modifier.size(36.dp).clip(CircleShape).background(UberColors.White.copy(alpha = 0.14f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = UberColors.StarGold, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
               Text(
                 text = "Painel Admin Geral",
@@ -168,9 +183,11 @@ fun HomeScreen(
                 else "Gerenciar PIX, motoristas, lojas (${uiState.commerces.size}) e versão",
                 style = MaterialTheme.typography.bodySmall,
                 color = UberColors.White.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
-            Text("Abrir", style = MaterialTheme.typography.labelLarge, color = UberColors.StarGold)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Abrir Painel Admin Geral", tint = UberColors.StarGold)
           }
         }
       }

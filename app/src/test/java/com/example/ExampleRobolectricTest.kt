@@ -100,6 +100,7 @@ class ExampleRobolectricTest {
     val adminVm = UberViewModel(app, userEmail = "sb4fun88@gmail.com")
     assertTrue(adminVm.uiState.value.isSuperAdmin)
     assertTrue(adminVm.uiState.value.isAuthorizedDriver)
+    assertEquals(com.example.model.UserRole.SuperAdmin, adminVm.uiState.value.userRole)
     adminVm.chooseDriverMode()
     assertEquals(com.example.model.UserRole.DriverAdmin, adminVm.uiState.value.userRole)
   }

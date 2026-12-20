@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -282,10 +284,12 @@ fun UberRootApp(
         containerColor = UberColors.White,
         contentWindowInsets = WindowInsets.navigationBars,
         bottomBar = {
-          NavigationBar(
-            containerColor = UberColors.White,
-            tonalElevation = 2.dp,
-          ) {
+          Column(modifier = Modifier.fillMaxWidth().background(UberColors.White)) {
+            androidx.compose.material3.HorizontalDivider(color = UberColors.Divider)
+            NavigationBar(
+              containerColor = UberColors.White,
+              tonalElevation = 0.dp,
+            ) {
             val activeRideCount = uiState.liveDriverRides.count { it.status in listOf("pending", "accepted", "arriving", "in_progress") }
             val pendingFriendsCount = uiState.incomingFriendRequestsForDriver.size
             val driverTabs =
@@ -342,11 +346,12 @@ fun UberRootApp(
                     selectedTextColor = UberColors.Black,
                     unselectedIconColor = UberColors.SecondaryText,
                     unselectedTextColor = UberColors.SecondaryText,
-                    indicatorColor = Color.Transparent,
+                    indicatorColor = UberColors.SelectedRow,
                   ),
                 modifier = Modifier.testTag("driver_tab_${label.lowercase()}"),
               )
             }
+          }
           }
         },
       ) { innerPadding ->
@@ -366,10 +371,12 @@ fun UberRootApp(
             containerColor = UberColors.White,
             contentWindowInsets = WindowInsets.navigationBars,
             bottomBar = {
-              NavigationBar(
-                containerColor = UberColors.White,
-                tonalElevation = 0.dp,
-              ) {
+              Column(modifier = Modifier.fillMaxWidth().background(UberColors.White)) {
+                androidx.compose.material3.HorizontalDivider(color = UberColors.Divider)
+                NavigationBar(
+                  containerColor = UberColors.White,
+                  tonalElevation = 0.dp,
+                ) {
                 val items =
                   listOf(
                     Triple(MainTab.Home, Brand.Copy.TAB_HOME, Pair(Icons.Filled.Home, Icons.Outlined.Home)),
@@ -396,6 +403,7 @@ fun UberRootApp(
                           fontSize = 11.sp,
                           fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         ),
+                        maxLines = 1,
                       )
                     },
                     colors =
@@ -404,11 +412,12 @@ fun UberRootApp(
                         selectedTextColor = UberColors.Black,
                         unselectedIconColor = UberColors.SecondaryText,
                         unselectedTextColor = UberColors.SecondaryText,
-                        indicatorColor = Color.Transparent,
+                        indicatorColor = UberColors.SelectedRow,
                       ),
                     modifier = Modifier.testTag("tab_${label.lowercase()}"),
                   )
                 }
+              }
               }
             },
           ) { innerPadding ->
@@ -436,10 +445,12 @@ fun UberRootApp(
         containerColor = UberColors.White,
         contentWindowInsets = WindowInsets.navigationBars,
         bottomBar = {
-          NavigationBar(
-            containerColor = UberColors.White,
-            tonalElevation = 2.dp,
-          ) {
+          Column(modifier = Modifier.fillMaxWidth().background(UberColors.White)) {
+            androidx.compose.material3.HorizontalDivider(color = UberColors.Divider)
+            NavigationBar(
+              containerColor = UberColors.White,
+              tonalElevation = 0.dp,
+            ) {
             val pendingOrdersCount = uiState.liveCommerceOrders.count { it.status in listOf("pending", "confirmed", "preparing") }
             val commerceTabs =
               listOf(
@@ -490,11 +501,12 @@ fun UberRootApp(
                     selectedTextColor = UberColors.Black,
                     unselectedIconColor = UberColors.SecondaryText,
                     unselectedTextColor = UberColors.SecondaryText,
-                    indicatorColor = Color.Transparent,
+                    indicatorColor = UberColors.SelectedRow,
                   ),
                 modifier = Modifier.testTag("commerce_tab_${label.lowercase().replace(" ", "_")}"),
               )
             }
+          }
           }
         },
       ) { innerPadding ->
@@ -512,10 +524,12 @@ fun UberRootApp(
         containerColor = UberColors.White,
         contentWindowInsets = WindowInsets.navigationBars,
         bottomBar = {
-          NavigationBar(
-            containerColor = UberColors.White,
-            tonalElevation = 2.dp,
-          ) {
+          Column(modifier = Modifier.fillMaxWidth().background(UberColors.White)) {
+            androidx.compose.material3.HorizontalDivider(color = UberColors.Divider)
+            NavigationBar(
+              containerColor = UberColors.White,
+              tonalElevation = 0.dp,
+            ) {
             val pendingPixCount = uiState.pendingAdminPixRequests.size
             val adminTabs = listOf(
               Triple(AdminTab.Overview, "Resumo", Pair(Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings)),
@@ -566,11 +580,12 @@ fun UberRootApp(
                     selectedTextColor = UberColors.Black,
                     unselectedIconColor = UberColors.SecondaryText,
                     unselectedTextColor = UberColors.SecondaryText,
-                    indicatorColor = Color.Transparent,
+                    indicatorColor = UberColors.SelectedRow,
                   ),
                 modifier = Modifier.testTag("admin_tab_${label.lowercase()}"),
               )
             }
+          }
           }
         },
       ) { innerPadding ->

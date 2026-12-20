@@ -360,7 +360,6 @@ fun DriverClientsScreen(
   val clipboard = LocalClipboardManager.current
   val activeDriver = uiState.selectedProduct.driver
   val inviteCode = uiState.myDriverProfile?.inviteCode.orEmpty()
-  var showApkDownloadQrDialog by remember { mutableStateOf(false) }
 
   LazyColumn(
     modifier = Modifier
@@ -396,12 +395,12 @@ fun DriverClientsScreen(
               modifier = Modifier.size(40.dp).clip(CircleShape).background(UberColors.Black),
               contentAlignment = Alignment.Center,
             ) {
-              Icon(Icons.Filled.Share, contentDescription = null, tint = UberColors.White, modifier = Modifier.size(20.dp))
+              Icon(Icons.Filled.QrCode2, contentDescription = null, tint = UberColors.White, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = "Seu QR Code e Código para Clientes",
+                text = "QR Code de Vínculo com Cliente",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = UberColors.Black,
               )
@@ -460,49 +459,30 @@ fun DriverClientsScreen(
           }
 
           Spacer(Modifier.height(12.dp))
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-              onClick = {
-                exportApkViaBluetooth(
-                  context = context,
-                  driverName = activeDriver.name,
-                  inviteCode = inviteCode.ifBlank { "SALVE-O-PERFIL" },
-                  vehicleLabel = "${activeDriver.vehicleModel} · ${activeDriver.plate}",
-                )
-              },
-              colors = ButtonDefaults.buttonColors(containerColor = UberColors.Black, contentColor = UberColors.White),
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_export_bluetooth_apk"),
-            ) {
-              Text("Enviar APK", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            OutlinedButton(
-              enabled = inviteCode.isNotEmpty(),
-              onClick = {
-                shareInviteViaWhatsApp(
-                  context = context,
-                  driverName = activeDriver.name,
-                  inviteCode = inviteCode,
-                  vehicleLabel = "${activeDriver.vehicleModel} · ${activeDriver.plate}",
-                )
-              },
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_share_invite_whatsapp"),
-            ) {
-              Text("WhatsApp", style = MaterialTheme.typography.labelLarge, color = UberColors.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-          }
-
-          Spacer(Modifier.height(8.dp))
-          OutlinedButton(
-            onClick = { showApkDownloadQrDialog = true },
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_show_apk_download_qr"),
+          Button(
+            enabled = inviteCode.isNotEmpty(),
+            onClick = {
+              shareInviteViaWhatsApp(
+                context = context,
+                driverName = activeDriver.name,
+                inviteCode = inviteCode,
+                vehicleLabel = "${activeDriver.vehicleModel} · ${activeDriver.plate}",
+              )
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = UberColors.EcoGreen, contentColor = UberColors.White),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_share_invite_whatsapp"),
           ) {
-            Icon(Icons.Filled.QrCode2, contentDescription = null, tint = UberColors.UberBlue, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("QR Code para Cliente Baixar o APK", style = MaterialTheme.typography.labelLarge, color = UberColors.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Enviar Convite + Link do App no WhatsApp", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
+          Spacer(Modifier.height(8.dp))
+          Text(
+            text = "O convite envia seu código exclusivo e o link oficial da última versão do Mytinhos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = UberColors.SecondaryText,
+          )
         }
       }
     }
@@ -510,14 +490,5 @@ fun DriverClientsScreen(
     item {
       DriverClientsFriendsCard(uiState = uiState, viewModel = viewModel)
     }
-  }
-
-  if (showApkDownloadQrDialog) {
-    DriverApkDownloadQrDialog(
-      driverName = activeDriver.name,
-      inviteCode = inviteCode,
-      customApkUrl = uiState.apkDownloadUrl,
-      onDismiss = { showApkDownloadQrDialog = false },
-    )
   }
 }

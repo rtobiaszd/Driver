@@ -32,9 +32,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,7 +48,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,17 +134,20 @@ fun SuperAdminScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           AdminModeChip(
-            label = "Ver como Cliente",
+            label = "Cliente",
+            icon = Icons.Filled.Person,
             tag = "admin_switch_client",
             onClick = { viewModel.setUserRole(UserRole.Client) },
           )
           AdminModeChip(
-            label = "Painel Motorista",
+            label = "Motorista",
+            icon = Icons.Filled.DirectionsCar,
             tag = "admin_switch_driver",
             onClick = { viewModel.chooseDriverMode() },
           )
           AdminModeChip(
-            label = "Painel Loja",
+            label = "Loja / Hotel",
+            icon = Icons.Filled.Storefront,
             tag = "admin_switch_commerce",
             onClick = { viewModel.chooseCommerceMode() },
           )
@@ -160,20 +167,32 @@ fun SuperAdminScreen(
 @Composable
 private fun AdminModeChip(
   label: String,
+  icon: ImageVector,
   tag: String,
   onClick: () -> Unit,
 ) {
   Surface(
     color = UberColors.White.copy(alpha = 0.14f),
-    shape = RoundedCornerShape(16.dp),
-    modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).testTag(tag),
+    shape = RoundedCornerShape(18.dp),
+    modifier = Modifier
+      .minimumInteractiveComponentSize()
+      .clip(RoundedCornerShape(18.dp))
+      .clickable(onClick = onClick)
+      .testTag(tag),
   ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelMedium,
-      color = UberColors.White,
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-    )
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Icon(icon, contentDescription = null, tint = UberColors.StarGold, modifier = Modifier.size(16.dp))
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = UberColors.White,
+        maxLines = 1,
+      )
+    }
   }
 }
 
@@ -194,6 +213,7 @@ private fun AdminOverviewTab(
         AdminKpiCard(
           title = "PIX Pendentes",
           value = "${pendingPix.size}",
+          icon = Icons.Filled.Payments,
           accent = if (pendingPix.isNotEmpty()) UberColors.ErrorRed else UberColors.EcoGreen,
           modifier = Modifier.weight(1f).testTag("admin_kpi_pix"),
           onClick = {},
@@ -201,6 +221,7 @@ private fun AdminOverviewTab(
         AdminKpiCard(
           title = "Lojas no App",
           value = "${uiState.commerces.size}",
+          icon = Icons.Filled.Storefront,
           accent = UberColors.EcoGreen,
           modifier = Modifier.weight(1f).testTag("admin_kpi_stores"),
           onClick = { viewModel.selectAdminTab(AdminTab.Commerces) },
@@ -211,6 +232,7 @@ private fun AdminOverviewTab(
         AdminKpiCard(
           title = "Motoristas Ativos",
           value = "${uiState.authorizedDriversList.size}",
+          icon = Icons.Filled.DirectionsCar,
           accent = UberColors.UberBlue,
           modifier = Modifier.weight(1f).testTag("admin_kpi_drivers"),
           onClick = { viewModel.selectAdminTab(AdminTab.Drivers) },
@@ -218,6 +240,7 @@ private fun AdminOverviewTab(
         AdminKpiCard(
           title = "Lojistas Ativos",
           value = "${uiState.authorizedCommercesList.size}",
+          icon = Icons.Filled.VerifiedUser,
           accent = UberColors.Black,
           modifier = Modifier.weight(1f).testTag("admin_kpi_merchants"),
           onClick = { viewModel.selectAdminTab(AdminTab.Commerces) },
@@ -309,18 +332,29 @@ private fun AdminOverviewTab(
 private fun AdminKpiCard(
   title: String,
   value: String,
+  icon: ImageVector,
   accent: Color,
   modifier: Modifier = Modifier,
   onClick: () -> Unit,
 ) {
   Surface(
-    color = UberColors.SelectedRow,
-    shape = RoundedCornerShape(14.dp),
-    modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+    color = UberColors.White,
+    shape = RoundedCornerShape(16.dp),
+    border = BorderStroke(1.dp, UberColors.Divider),
+    modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
   ) {
     Column(modifier = Modifier.padding(14.dp)) {
-      Text(value, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = accent)
-      Spacer(Modifier.height(2.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(value, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = accent)
+        Surface(color = accent.copy(alpha = 0.1f), shape = RoundedCornerShape(10.dp)) {
+          Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(6.dp).size(18.dp))
+        }
+      }
+      Spacer(Modifier.height(4.dp))
       Text(title, style = MaterialTheme.typography.labelMedium, color = UberColors.SecondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
